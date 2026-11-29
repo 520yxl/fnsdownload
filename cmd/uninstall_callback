@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Download files and persistent configuration are intentionally preserved.
+# Private state was cleaned in uninstall_init when requested, while the binary
+# was still available. Download directories are always preserved.
 exit 0
+

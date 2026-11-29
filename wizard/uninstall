@@ -5,13 +5,14 @@
       {
         "type": "select",
         "field": "wizard_keep_data",
-        "label": "保留下载文件和配置",
+        "label": "应用数据处理（下载保存目录和文件始终保留）",
         "initValue": "true",
         "options": [
-          { "label": "保留数据", "value": "true" },
-          { "label": "删除应用配置（下载文件仍保留）", "value": "false" }
+          { "label": "保留应用配置和任务记录", "value": "true" },
+          { "label": "删除应用配置、任务记录、日志和引擎缓存；保留所有下载目录及文件", "value": "false" }
         ]
       }
     ]
   }
 ]
+

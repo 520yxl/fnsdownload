@@ -1,7 +1,7 @@
 [common]
 displayName="Ark Download"
 desc="Native x86_64 download manager for fnOS."
-changelog="1.0.1: Refresh the default download folder on creation and save general preferences independently of engine errors."
+changelog="1.0.2: Clean private application state on uninstall while preserving all download directories and files."
 [entry]
 title="Ark Download"
 desc="Open Ark Download."
