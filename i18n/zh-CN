@@ -1,7 +1,8 @@
 [common]
-displayName="MoxYi Download"
+displayName="方舟下载器"
 desc="飞牛 fnOS 原生下载器。"
-changelog="0.2.3：采用飞牛统一网关，内置独立前端资源，仅支持 x86_64。"
+changelog="1.0.0：正式更名方舟下载器，启用全新图标；支持 HTTP、迅雷、aria2、BT 与磁力下载，种子支持 NAS 选择和本地上传。"
 [entry]
-title="MoxYi Download"
-desc="打开 MoxYi Download 下载管理界面。"
+title="方舟下载器"
+desc="打开 方舟下载器 下载管理界面。"
+

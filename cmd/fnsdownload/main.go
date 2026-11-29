@@ -25,9 +25,10 @@ func main() {
 	if err:=os.Chmod(cfg.SocketPath,0660);err!=nil{log.Fatal(err)}
 	srv:=&http.Server{Handler:handler,ReadHeaderTimeout:10*time.Second}
 	ctx,stop:=signal.NotifyContext(context.Background(),syscall.SIGINT,syscall.SIGTERM);defer stop()
-	go func(){log.Printf("MoxYi Download listening on Unix socket %s",cfg.SocketPath);if err:=srv.Serve(listener);err!=nil&&!errors.Is(err,http.ErrServerClosed){log.Fatalf("http server: %v",err)}}()
+	go func(){log.Printf("方舟下载器 listening on Unix socket %s",cfg.SocketPath);if err:=srv.Serve(listener);err!=nil&&!errors.Is(err,http.ErrServerClosed){log.Fatalf("http server: %v",err)}}()
 	<-ctx.Done()
 	shutdown,cancel:=context.WithTimeout(context.Background(),15*time.Second);defer cancel()
 	_ = srv.Shutdown(shutdown)
 	_ = os.Remove(cfg.SocketPath)
 }
+

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import arkIcon from './assets/ark-download.svg'
 import { TrimApp, type AppAuthResult } from '@trimjs/web-app'
 
 type Engine = { name: string; ready: boolean; error?: string }
@@ -493,9 +494,9 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
   <div class="app-layout">
     <aside class="sidebar" aria-label="侧边导航">
       <div class="sidebar-brand">
-      <a class="brand" href="#" @click.prevent="filter='all'; search=''" aria-label="MoxYi Download 全部任务">
-        <div class="brand-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 17v3h14v-3" /></svg></div>
-        <div><strong>MoxYi<span>Download</span></strong><small>让下载井然有序</small></div>
+      <a class="brand" href="#" @click.prevent="filter='all'; search=''" aria-label="方舟下载器 全部任务">
+        <img class="brand-icon" :src="arkIcon" alt="" width="42" height="42" />
+        <div><strong>方舟<span>下载器</span></strong><small>让下载井然有序</small></div>
       </a>
         <button class="theme-toggle" @click="cycleTheme" :disabled="!appSettingsLoaded || savingTheme" :aria-label="activeThemeOption.label+'，点击切换为'+nextThemeOption.label" :title="activeThemeOption.label+' · 点击切换为'+nextThemeOption.label"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="activeThemeOption.path" /></svg></button>
       </div>
@@ -601,7 +602,7 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
     </form>
       </div>
     </section>
-    <footer> MoxYi Download <span>·</span> fnOS 原生应用 <span>·</span> 多引擎下载管理</footer>
+    <footer> 方舟下载器 <span>·</span> fnOS 原生应用 <span>·</span> 多引擎下载管理</footer>
   </main>
   <dialog ref="createDialog" class="modal create-modal" aria-labelledby="create-title" @cancel="cancelWhileBusy($event, submitting)">
     <div class="modal-header"><div><span class="modal-eyebrow">NEW DOWNLOAD</span><h2 id="create-title">新建下载</h2><p>添加链接，其余交给下载器。</p></div><button class="close-button" @click="createDialog?.close()" :disabled="submitting" aria-label="关闭新建下载">×</button></div>

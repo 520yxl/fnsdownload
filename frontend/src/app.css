@@ -44,3 +44,5 @@
 
 .torrent-source{display:grid;gap:10px}.torrent-actions{display:flex;gap:8px;flex-wrap:wrap}.torrent-source small{overflow-wrap:anywhere}
 
+.brand-icon{flex-shrink:0;object-fit:contain;background:transparent;border-radius:10px}.brand strong{letter-spacing:1px}.brand strong span{letter-spacing:2px}
+

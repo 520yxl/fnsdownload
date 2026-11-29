@@ -1,4 +1,4 @@
-# MoxYi Download（飞牛原生下载器）
+# 方舟下载器（飞牛原生下载器）
 
 基于 Go + 迅雷官方 Linux x64 SDK + Thunder_auth 的 fnOS 原生桌面应用。
 
@@ -27,3 +27,4 @@ Go 客户端按 Thunder_auth API v1 的 HMAC-SHA256 规范签名请求。产品 
 
 ## 验收
 CI 编译通过不代表真实 SDK 可用。正式发布前必须在 x86_64 飞牛 NAS 验证安装、桌面入口、服务启动、授权、SDK 登录、HTTP(S) 下载、任务暂停/恢复、升级和卸载。
+

@@ -1,6 +1,6 @@
 appname=fnsdownload
-version=0.5.29
-display_name=MoxYi Download
+version=1.0.0
+display_name=方舟下载器
 desc=Go 多引擎下载器，支持 SQLite 任务持久化与断点续传
 maintainer=MoxYi
 source=thirdparty

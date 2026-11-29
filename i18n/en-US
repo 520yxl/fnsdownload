@@ -1,7 +1,8 @@
 [common]
-displayName="MoxYi Download"
+displayName="Ark Download"
 desc="Native x86_64 download manager for fnOS."
-changelog="0.2.3: Native x86_64 package with the fnOS unified gateway and bundled desktop UI."
+changelog="1.0.0: Ark Download branding and icon; isolated HTTP, Xunlei, aria2 and qBittorrent engines; NAS and local torrent imports."
 [entry]
-title="MoxYi Download"
-desc="Open MoxYi Download."
+title="Ark Download"
+desc="Open Ark Download."
+
