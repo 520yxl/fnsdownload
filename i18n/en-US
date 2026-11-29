@@ -1,7 +1,7 @@
 [common]
 displayName="Ark Download"
 desc="Native x86_64 download manager for fnOS."
-changelog="1.0.0: Ark Download branding and icon; isolated HTTP, Xunlei, aria2 and qBittorrent engines; NAS and local torrent imports."
+changelog="1.0.1: Refresh the default download folder on creation and save general preferences independently of engine errors."
 [entry]
 title="Ark Download"
 desc="Open Ark Download."

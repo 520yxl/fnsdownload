@@ -95,7 +95,9 @@ const canCreate=computed(()=>{
  return names.length>0&&names.every(kind=>{const choices=selectedEngine.value==='auto'?(kind==='qbittorrent'?['qbittorrent']:['xunlei','aria2','http']):[selectedEngine.value];return choices.some(name=>(kind==='qbittorrent')===(name==='qbittorrent')&&engines.value.some(e=>e.name===name&&e.ready))})
 })
 const supportsHeaders = computed(() => (selectedEngine.value === 'auto' || selectedEngine.value === 'xunlei') && engines.value.some(e => e.name === 'xunlei' && e.ready))
+// Empty means inherit the server's current default; explicit picks only affect this task.
 const directory = ref('')
+const loadingCreateSettings = ref(false)
 type Preferences = { directory: string; interval: number; max_concurrent: number; auto_retry: number; disk_reserve_mb: number }
 const preferences = ref<Preferences>({directory:'',interval:2500,max_concurrent:5,auto_retry:0,disk_reserve_mb:512})
 const settingsDraft = ref<Preferences>({...preferences.value})
@@ -201,15 +203,20 @@ function notify(message: string) {
   window.clearTimeout(notificationTimer)
   notificationTimer = window.setTimeout(() => notification.value = '', 3500)
 }
-function openCreate() {
+async function openCreate() {
+  if (loadingCreateSettings.value) return
   createAdvanced.value = false
   selectedEngine.value = 'auto'
   clearTorrent()
   directoryError.value = ''
   createError.value = ''
   requestHeaders.value = ''
-  directory.value = preferences.value.directory
+  directory.value = ''
   createDialog.value?.showModal()
+  loadingCreateSettings.value = true
+  try { await loadAppSettings() }
+  catch { createError.value = '暂时无法刷新默认目录；未单独选择目录时，将使用 NAS 上当前保存的默认目录。' }
+  finally { loadingCreateSettings.value = false }
 }
 async function loadAppSettings() {
   const result = await api('/api/settings')
@@ -246,18 +253,21 @@ async function saveSettings() {
   if (savingSettings.value) return
   savingSettings.value = true
   settingsError.value = ''
+  let generalSaved = false
   try {
-    if (sdkSettingsLoaded.value) await api('/api/xunlei/settings', {method:'PUT',body:JSON.stringify(xunleiOptions.value)})
-    if(qbSettingsLoaded.value) await api('/api/qbittorrent/settings',{method:'PUT',body:JSON.stringify(qbOptions.value)})
-    if (aria2SettingsLoaded.value) await api('/api/aria2/settings',{method:'PUT',body:JSON.stringify(aria2Options.value)})
     const patch: {interval:number;max_concurrent:number;auto_retry:number;disk_reserve_mb:number;directory?:string} = {interval:settingsDraft.value.interval,max_concurrent:settingsDraft.value.max_concurrent,auto_retry:settingsDraft.value.auto_retry,disk_reserve_mb:settingsDraft.value.disk_reserve_mb}
     if (settingsDraft.value.directory !== preferences.value.directory) patch.directory = settingsDraft.value.directory
     const result = await api('/api/settings',{method:'PATCH',body:JSON.stringify(patch)})
     preferences.value = {directory:result.directory,interval:result.interval,max_concurrent:result.max_concurrent,auto_retry:result.auto_retry || 0,disk_reserve_mb:result.disk_reserve_mb ?? 512}
     themeMode.value = result.theme
+    settingsDraft.value = {...preferences.value}
+    generalSaved = true
     scheduleRefresh()
+    if (sdkSettingsLoaded.value) await api('/api/xunlei/settings', {method:'PUT',body:JSON.stringify(xunleiOptions.value)})
+    if(qbSettingsLoaded.value) await api('/api/qbittorrent/settings',{method:'PUT',body:JSON.stringify(qbOptions.value)})
+    if (aria2SettingsLoaded.value) await api('/api/aria2/settings',{method:'PUT',body:JSON.stringify(aria2Options.value)})
     notify('下载器设置已保存')
-  } catch (e) { settingsError.value = e instanceof Error ? e.message : '无法保存设置' }
+  } catch (e) { settingsError.value = (generalSaved ? '默认目录和通用设置已保存；引擎设置保存失败：' : '') + (e instanceof Error ? e.message : '无法保存设置') }
   finally { savingSettings.value = false }
 }
 async function recoverSDKTasks() {
@@ -364,7 +374,7 @@ function canonicalURL(value: string) {
  try { const parsed = new URL(value); if(parsed.protocol==='magnet:'){const xt=parsed.searchParams.getAll('xt');for(const key of xt){const h=key.match(/^urn:btih:([a-f0-9]{40})$/i);if(h)return 'magnet:'+h[1].toLowerCase()};for(const key of xt){const h=key.match(/^urn:btmh:1220([a-f0-9]{64})$/i);if(h)return 'magnet:'+h[1].slice(0,40).toLowerCase()}} parsed.hash=''; return parsed.href } catch { return value.trim() }
 }
 async function addTask(duplicates: 'ask' | 'skip' | 'allow' = 'ask') {
-  if (submitting.value || (!url.value.trim() && !hasTorrent.value)) return
+  if (submitting.value || loadingCreateSettings.value || (!url.value.trim() && !hasTorrent.value)) return
   if (selectedEngine.value!=='auto' && !engines.value.some(e => e.name === selectedEngine.value && e.ready)) { createError.value = '所选下载引擎当前不可用，请选择其他引擎。'; createAdvanced.value = true; return }
   if(hasTorrent.value && url.value.trim()){createError.value='请分别提交链接和种子文件。';return}
   let torrentData = ''
@@ -610,7 +620,7 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
       <div class="modal-body create-form">
         <label class="url-field"><span>下载链接</span><textarea id="download-url" v-model="url" placeholder="粘贴 HTTP / HTTPS 或磁力链接" :required="!hasTorrent" autofocus :disabled="submitting" rows="3"></textarea><small>支持批量下载，每行一个链接。</small></label>
         <div class="torrent-source"><span>或导入种子文件</span><div class="torrent-actions"><button type="button" :disabled="submitting || pickingTorrent" @click="chooseNASTorrent">{{ pickingTorrent ? '选择中…' : 'NAS 文件' }}</button><button type="button" :disabled="submitting" @click="torrentInput?.click()">本地上传</button><button v-if="hasTorrent" type="button" :disabled="submitting" @click="clearTorrent">清除</button></div><input ref="torrentInput" hidden type="file" accept=".torrent,application/x-bittorrent" :disabled="submitting" @change="localTorrentChanged" /><small>{{ hasTorrent ? torrentName + (torrentPath ? ' · NAS 文件' : ' · 本地文件') : '支持 .torrent 文件，最大 8 MB' }}</small></div>
-        <div class="directory-field"><span>保存目录</span><div class="directory-controls"><input aria-label="保存目录" :value="directory || '默认下载目录'" readonly /><button type="button" class="secondary-button" @click="chooseDirectory()" :disabled="submitting || pickingDirectory">{{ pickingDirectory ? '正在打开…' : '选择目录' }}</button><button v-if="directory" type="button" class="secondary-button" @click="directory=''" :disabled="submitting">重置</button></div><small>通过飞牛选择并授权 NAS 目录，未选择时使用默认目录。</small><p v-if="directoryError" role="alert" class="error-banner">{{ directoryError }}</p></div>
+        <div class="directory-field"><span>保存目录</span><div class="directory-controls"><input aria-label="保存目录" :value="directory || (loadingCreateSettings ? '正在读取默认目录…' : preferences.directory || '应用默认下载目录')" readonly /><button type="button" class="secondary-button" @click="chooseDirectory()" :disabled="submitting || pickingDirectory">{{ pickingDirectory ? '正在打开…' : '选择目录' }}</button><button v-if="directory" type="button" class="secondary-button" @click="directory=''" :disabled="submitting">使用默认目录</button></div><small>默认跟随设置中的保存目录；单独选择仅对本次下载生效。</small><p v-if="directoryError" role="alert" class="error-banner">{{ directoryError }}</p></div>
         <div class="create-advanced">
           <button type="button" class="advanced-toggle" :aria-expanded="createAdvanced" aria-controls="create-advanced-options" @click="createAdvanced=!createAdvanced"><span>高级设置</span><svg viewBox="0 0 24 24" :class="{expanded:createAdvanced}" aria-hidden="true"><path d="m8 10 4 4 4-4" /></svg></button>
           <div v-show="createAdvanced" id="create-advanced-options" class="advanced-options">
