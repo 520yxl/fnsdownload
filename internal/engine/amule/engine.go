@@ -30,6 +30,10 @@ type Options struct {
 func DefaultOptions() Options { return Options{UploadKB: 32, Connections: 200} }
 
 type Engine struct {
+	bootstrapStarted          bool
+	bootstrapCancel           context.CancelFunc
+	bootstrapError            string
+	bootstrapServer           *http.Server
 	mu                        sync.Mutex
 	cfg                       Config
 	tasks                     map[string]engine.Task
@@ -343,12 +347,15 @@ func (e *Engine) action(c context.Context, id, action string) error {
 	}
 	if action == "resume" {
 		t.Status = engine.StatusRunning
-		if _, err := os.Stat(filepath.Join(e.cfg.StateDir, "server.met")); os.IsNotExist(err) {
-			_ = e.request(c, "POST", "servers_update", map[string]string{"url": "https://upd.emule-security.org/server.met"}, nil)
+		if !e.bootstrapStarted {
+			e.bootstrapStarted = true
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+				defer cancel()
+				_ = e.Bootstrap(ctx)
+			}()
 		}
-		if _, err := os.Stat(filepath.Join(e.cfg.StateDir, "nodes.dat")); os.IsNotExist(err) {
-			_ = e.request(c, "POST", "kad/update", map[string]string{"url": "https://upd.emule-security.org/nodes.dat"}, nil)
-		}
+
 		_ = e.request(c, "POST", "networks/connect", nil, nil)
 	} else {
 		t.Status = engine.StatusPaused
@@ -472,23 +479,23 @@ func (e *Engine) Network(c context.Context) (any, error) {
 	}
 	var v any
 	err := e.request(c, "GET", "status", nil, &v)
+	if m, ok := v.(map[string]any); ok && e.bootstrapError != "" {
+		m["bootstrap_error"] = e.bootstrapError
+	}
 	return v, err
 }
-func (e *Engine) Bootstrap(c context.Context) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if err := e.ready(c); err != nil {
-		return err
-	}
-	if err := e.request(c, "POST", "servers_update", map[string]string{"url": "https://upd.emule-security.org/server.met"}, nil); err != nil {
-		return err
-	}
-	return e.request(c, "POST", "kad/update", map[string]string{"url": "https://upd.emule-security.org/nodes.dat"}, nil)
-}
+
 func (e *Engine) Close() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.closed = true
+	if e.bootstrapCancel != nil {
+		e.bootstrapCancel()
+	}
+	if e.bootstrapServer != nil {
+		_ = e.bootstrapServer.Close()
+		e.bootstrapServer = nil
+	}
 	if e.process == nil {
 		return nil
 	}

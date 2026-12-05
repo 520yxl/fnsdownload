@@ -82,8 +82,18 @@ func TestOfficialNativeIsolation(t *testing.T) {
 	if got.Directory == downloads || !strings.HasPrefix(got.Directory, downloads+string(os.PathSeparator)) {
 		t.Fatal("not in isolated folder", got.Directory)
 	}
+	if err = e.Start(ctx, task.ID); err != nil {
+		t.Fatal("resume", err)
+	}
+	if err = e.Pause(ctx, task.ID); err != nil {
+		t.Fatal("pause after resume", err)
+	}
 	if err = e.Delete(ctx, task.ID, false); err != nil {
 		t.Fatal(err)
+	}
+	recovered, err := e.Create(ctx, engine.CreateRequest{URL: task.Source, Directory: downloads})
+	if err != nil || recovered.Directory != task.Directory {
+		t.Fatal("preserved record recovery", recovered, err)
 	}
 	if b, err := os.ReadFile(marker); err != nil || string(b) != "keep" {
 		t.Fatal("unrelated download touched", err)
