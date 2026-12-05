@@ -20,7 +20,15 @@ ARIA2_ROOT="$ROOT/.cache/aria2-runtime"
 python3 "$ROOT/scripts/bundle-aria2.py" "$ARIA2_ROOT"
 export ARIA2_TEST_BINARY="$ARIA2_ROOT/aria2c"
 QB_ROOT="$ROOT/.cache/qbittorrent-runtime"
-python3 "$ROOT/scripts/build-qbittorrent.py"
+if [[ "${QB_RUNTIME_CACHE_VERIFIED:-false}" == "true" ]]; then
+  [[ -x "$QB_ROOT/qbittorrent-nox" && -s "$QB_ROOT/SOURCE.json" ]] || { echo 'Incomplete qBittorrent cache'; exit 1; }
+  python3 - "$ROOT/scripts/qbittorrent-sources.json" "$QB_ROOT/SOURCE.json" <<'CHECK_QB_CACHE'
+import json,sys
+assert json.load(open(sys.argv[1]))==json.load(open(sys.argv[2])), 'qBittorrent source cache mismatch'
+CHECK_QB_CACHE
+else
+  python3 "$ROOT/scripts/build-qbittorrent.py"
+fi
 export QBITTORRENT_TEST_BINARY="$QB_ROOT/qbittorrent-nox"
 AMULE_ROOT="$ROOT/.cache/amule-runtime"
 python3 "$ROOT/scripts/bundle-amule.py"

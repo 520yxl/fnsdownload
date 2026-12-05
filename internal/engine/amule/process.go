@@ -34,16 +34,18 @@ func checkBinary(c Config) error {
 }
 
 // Bound subprocess diagnostics in memory; credentials are filtered before use.
-type cappedOutput struct{ bytes.Buffer }
+type cappedOutput struct{ buffer bytes.Buffer }
 
 func (b *cappedOutput) Write(p []byte) (int, error) {
 	n := len(p)
-	if remaining := 8192 - b.Len(); remaining > 0 {
+	if remaining := 8192 - b.buffer.Len(); remaining > 0 {
 		if len(p) > remaining {
 			p = p[:remaining]
 		}
-		_, _ = b.Buffer.Write(p)
+		_, _ = b.buffer.Write(p)
 	}
 	return n, nil
 }
+
+func (b *cappedOutput) String() string { return b.buffer.String() }
 

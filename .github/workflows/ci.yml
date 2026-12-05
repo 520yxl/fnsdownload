@@ -47,6 +47,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/cache@v4
+        id: qb-cache
         with:
           path: |
             .cache/qb-build
@@ -65,6 +66,7 @@ jobs:
           fnpack --help
       - name: Build isolated qBittorrent runtime
         id: qb-build
+        if: steps.qb-cache.outputs.cache-hit != 'true'
         run: python3 scripts/build-qbittorrent.py
       - uses: actions/cache/save@v4
         if: steps.qb-build.outcome == 'success'
@@ -75,6 +77,7 @@ jobs:
           key: native-qb-amd64-${{ hashFiles('scripts/qbittorrent-sources.json', 'scripts/build-qbittorrent.py') }}
       - name: Build native x86_64 FPK payload
         env:
+          QB_RUNTIME_CACHE_VERIFIED: ${{ steps.qb-cache.outputs.cache-hit }}
           XUNLEI_SDK_ROOT: ${{ github.workspace }}/third_party/xunlei
           BUNDLE_PRODUCT_SECRET: ${{ github.event_name == 'workflow_dispatch' && inputs.bundle_product_secret || false }}
           THUNDER_AUTH_PRODUCT_SECRET: ${{ github.event_name == 'workflow_dispatch' && inputs.bundle_product_secret && secrets.THUNDER_AUTH_PRODUCT_SECRET || '' }}

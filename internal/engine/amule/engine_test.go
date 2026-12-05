@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/520yxl/fnsdownload/internal/engine"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -74,6 +75,16 @@ func TestStatusAndTokenRefresh(t *testing.T) {
 	v, err := e.Get(context.Background(), "id")
 	if err != nil || v.Status != engine.StatusFailed || v.Error == "" || logins != 1 {
 		t.Fatal(v, err, logins)
+	}
+}
+
+func TestSubprocessOutputBoundedThroughIOCopy(t *testing.T) {
+	var out cappedOutput
+	if _, err := io.Copy(&out, strings.NewReader(strings.Repeat("x", 1<<20))); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.String()) != 8192 {
+		t.Fatal("subprocess diagnostics exceeded memory bound", len(out.String()))
 	}
 }
 
