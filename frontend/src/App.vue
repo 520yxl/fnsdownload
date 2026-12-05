@@ -94,6 +94,18 @@ const amuleSettingsLoaded=ref(false)
 const amuleSettingsError=ref('')
 const amuleNetwork=ref('')
 const amuleBusy=ref(false)
+const ed2kServer=ref({host:'',port:4661,name:''})
+const kadNode=ref({host:'',port:4672})
+async function addAmuleNode(kad=false){
+ if(amuleBusy.value)return
+ amuleBusy.value=true;amuleSettingsError.value=''
+ try{
+  const entry=kad?kadNode.value:ed2kServer.value
+  await api('/api/amule/'+(kad?'kad':'server'),{method:'POST',body:JSON.stringify({...entry,host:entry.host.trim()})})
+  notify(kad?'已提交 Kad 引导请求，连接结果请查看网络状态':'已提交服务器添加请求，连接结果请查看网络状态')
+ }catch(e){amuleSettingsError.value=e instanceof Error?e.message:'添加节点失败'}finally{amuleBusy.value=false}
+}
+
 async function checkAmuleNetwork(bootstrap=false){if(amuleBusy.value)return;amuleBusy.value=true;try{if(bootstrap){await api('/api/amule/bootstrap',{method:'POST'});notify('已请求更新 ED2K 服务器和 Kad 节点')}const v=await api('/api/amule/network');const state=(s:string)=>({connected:'已连接',connecting:'连接中',disconnected:'未连接',firewalled:'连接受限'}[s]||s||'未知');amuleNetwork.value=`ED2K：${state(v.ed2k?.state)}${v.ed2k?.state==='connected'?(v.ed2k.high_id?'（High ID）':'（Low ID）'):''}\nKad：${state(v.kad?.state)}\n下载：${formatBytes(v.speeds?.download_speed_bytes_per_second||0)}/s；上传：${formatBytes(v.speeds?.upload_speed_bytes_per_second||0)}/s`+(v.bootstrap_error?'\n'+v.bootstrap_error:'')}catch(e){amuleSettingsError.value=e instanceof Error?e.message:'无法读取 ED2K 网络状态'}finally{amuleBusy.value=false}}
 const engineChoices = [{name:'amule',label:'aMule（ED2K / 电驴）'},{name:'qbittorrent',label:'qBittorrent（BT / 磁力）'},{name:'xunlei',label:'迅雷'}, {name:'aria2',label:'aria2'}, {name:'http',label:'HTTP / HTTPS'}]
 const canCreate=computed(()=>{
@@ -606,6 +618,17 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
           <small>ED2K 会上传本应用下载的数据；默认上传限速 32 KiB/s。上传低于 10 KiB/s 时，引擎会相应限制下载速度。文件保存在所选目录的 Ark-ED2K 子目录中。首次下载自动请求服务器和 Kad 节点列表；无来源时需要等待。</small>
           <button type="button" @click="checkAmuleNetwork()">查看网络状态</button>
           <button type="button" @click="checkAmuleNetwork(true)">更新服务器与 Kad 节点</button>
+          <details class="advanced-settings">
+            <summary>手动添加服务器 / Kad 引导节点</summary>
+            <label><span>ED2K 服务器地址</span><input v-model="ed2kServer.host" placeholder="IPv4 地址或域名" maxlength="253" /></label>
+            <label><span>服务器 TCP 端口</span><input v-model.number="ed2kServer.port" type="number" /></label>
+            <label><span>服务器名称（可选）</span><input v-model="ed2kServer.name" maxlength="128" /></label>
+            <button type="button" @click="addAmuleNode(false)">添加服务器</button>
+            <label><span>Kad 引导节点 IPv4 地址</span><input v-model="kadNode.host" placeholder="例如 192.168.1.10" /></label>
+            <label><span>Kad 节点 UDP 端口</span><input v-model.number="kadNode.port" type="number" /></label>
+            <button type="button" @click="addAmuleNode(true)">引导 Kad 节点</button>
+            <small>服务器由引擎保存。Kad 节点用于发起引导探测，能否连接取决于节点和网络；添加服务器不会切换当前连接。</small>
+          </details>
           <pre v-if="amuleNetwork" style="white-space:pre-wrap;overflow-wrap:anywhere">{{ amuleNetwork }}</pre>
           <p v-if="amuleSettingsError" class="error-box">{{ amuleSettingsError }}</p>
         </fieldset>

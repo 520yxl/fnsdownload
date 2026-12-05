@@ -53,6 +53,35 @@ func (h *Handler) amuleRoutes() {
 		}
 		writeJSON(w, 200, v)
 	})
+	for _, kind := range []string{"server", "kad"} {
+		kad := kind == "kad"
+		h.mux.HandleFunc("POST /api/amule/"+kind, func(w http.ResponseWriter, r *http.Request) {
+			if !requireGatewayUser(w, r) {
+				return
+			}
+			if h.amuleEngine == nil {
+				writeError(w, 503, "尚未打包 ED2K 引擎")
+				return
+			}
+			var entry amuleengine.NetworkEntry
+			d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+			d.DisallowUnknownFields()
+			if d.Decode(&entry) != nil {
+				writeError(w, 400, "无效的节点参数")
+				return
+			}
+			if err := entry.Validate(kad); err != nil {
+				writeError(w, 400, err.Error())
+				return
+			}
+			if err := h.amuleEngine.AddNetworkEntry(r.Context(), entry, kad); err != nil {
+				writeError(w, 502, err.Error())
+				return
+			}
+			writeJSON(w, 202, map[string]string{"message": "请求已接受，请查看网络状态确认连接情况"})
+		})
+	}
+
 	h.mux.HandleFunc("POST /api/amule/bootstrap", func(w http.ResponseWriter, r *http.Request) {
 		if !requireGatewayUser(w, r) {
 			return
