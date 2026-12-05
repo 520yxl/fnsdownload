@@ -349,11 +349,9 @@ func (e *Engine) action(c context.Context, id, action string) error {
 		t.Status = engine.StatusRunning
 		if !e.bootstrapStarted {
 			e.bootstrapStarted = true
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-				defer cancel()
-				_ = e.Bootstrap(ctx)
-			}()
+			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			e.bootstrapCancel = cancel
+			go func() { defer cancel(); _ = e.Bootstrap(ctx) }()
 		}
 
 		_ = e.request(c, "POST", "networks/connect", nil, nil)

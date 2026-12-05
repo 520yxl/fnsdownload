@@ -1,7 +1,7 @@
 [common]
 displayName="Ark Download"
 desc="Native x86_64 download manager for fnOS."
-changelog="1.0.2: Clean private application state on uninstall while preserving all download directories and files."
+changelog="1.0.3: Add an isolated native aMule ED2K engine, automatic routing and network settings. Preserve downloads when removing records or uninstalling."
 [entry]
 title="Ark Download"
 desc="Open Ark Download."

@@ -24,6 +24,7 @@ func (e *Engine) Bootstrap(c context.Context) error {
 		}
 		return nil
 	}}
+	defer client.CloseIdleConnections()
 	for _, name := range []string{"server.met", "nodes.dat"} {
 		req, err := http.NewRequestWithContext(c, "GET", "https://upd.emule-security.org/"+name, nil)
 		if err != nil {
