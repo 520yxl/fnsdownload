@@ -313,6 +313,27 @@ func (e *Engine) Create(c context.Context, r engine.CreateRequest) (engine.Task,
 	if len(result.Results) != 1 || !result.Results[0].OK {
 		return engine.Task{}, errors.New("ED2K 引擎拒绝该文件链接")
 	}
+	// The add acknowledgment is asynchronous and may be a no-op for a canceled
+	// hash. Confirm a real native record before persisting a successful app task.
+	until := time.Now().Add(4 * time.Second)
+	for {
+		var confirmed download
+		err := e.request(c, "GET", "downloads/"+f.Hash, nil, &confirmed)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, engine.ErrNotFound) {
+			return engine.Task{}, err
+		}
+		if time.Now().After(until) {
+			return engine.Task{}, errors.New("ED2K 引擎未生成任务记录；该文件可能曾被取消，请勿重复提交")
+		}
+		select {
+		case <-c.Done():
+			return engine.Task{}, c.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 	now := time.Now().UTC()
 	t := engine.Task{ID: "ed2k-" + f.Hash, Engine: e.Name(), Source: f.Link(), Name: f.Name, Directory: dir, TotalBytes: f.Size, Status: engine.StatusPaused, CreatedAt: now, UpdatedAt: now}
 	e.tasks[t.ID] = t
