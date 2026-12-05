@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"strings"
 	"sync"
 	"time"
 
@@ -235,6 +236,43 @@ func (e *Engine) Create(c context.Context, r engine.CreateRequest) (engine.Task,
 	if err = e.ready(c); err != nil {
 		return engine.Task{}, err
 	}
+	// Reuse preserved native state only when it belongs to the requested root.
+	var existing download
+	if err := e.request(c, "GET", "downloads/"+f.Hash, nil, &existing); err == nil {
+		var list struct {
+			Categories []category `json:"categories"`
+		}
+		if err = e.request(c, "GET", "categories?limit=256", nil, &list); err != nil {
+			return engine.Task{}, err
+		}
+		root, err := filepath.EvalSymlinks(r.Directory)
+		if err != nil {
+			return engine.Task{}, err
+		}
+		for _, cat := range list.Categories {
+			if cat.Index != existing.Category {
+				continue
+			}
+			dir, err := filepath.EvalSymlinks(cat.Path)
+			if err != nil {
+				return engine.Task{}, err
+			}
+			rel, err := filepath.Rel(root, dir)
+			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+				return engine.Task{}, errors.New("该 ED2K 文件已有保留分片，请选择原保存目录后重新添加")
+			}
+			now := time.Now().UTC()
+			t := engine.Task{ID: "ed2k-" + f.Hash, Engine: e.Name(), Source: f.Link(), Name: f.Name, Directory: dir, TotalBytes: f.Size, CompletedBytes: existing.Completed, Status: engine.StatusPaused, CreatedAt: now, UpdatedAt: now}
+			if existing.Status == "completed" {
+				t.Status = engine.StatusCompleted
+			}
+			e.tasks[t.ID] = t
+			return t, nil
+		}
+		return engine.Task{}, errors.New("无法确认原 ED2K 保存目录，未重新添加")
+	} else if !errors.Is(err, engine.ErrNotFound) {
+		return engine.Task{}, err
+	}
 	dir, err := filepath.EvalSymlinks(r.Directory)
 	if err != nil {
 		return engine.Task{}, err
@@ -312,6 +350,7 @@ func (e *Engine) Resume(c context.Context, id string) error { return e.Start(c, 
 func (e *Engine) Pause(c context.Context, id string) error  { return e.action(c, id, "pause") }
 
 type download struct {
+	Category  int    `json:"category_index"`
 	Status    string `json:"status"`
 	Name      string `json:"name"`
 	Size      int64  `json:"size_bytes"`

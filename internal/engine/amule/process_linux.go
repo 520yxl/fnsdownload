@@ -85,7 +85,7 @@ func (e *Engine) startProcess(c context.Context) error {
 			return err
 		}
 	}
-	cfg := fmt.Sprintf("[eMule]\nNick=Ark Download\nAutoconnect=0\nReconnect=1\nPort=%d\nUDPPort=%d\nUPnPEnabled=0\nConnectToKad=1\nConnectToED2K=1\nAddNewFilesPaused=1\nStartNextFile=0\nNewVersionCheck=0\nIncomingDir=%s\nTempDir=%s\nMaxUpload=%d\nMaxDownload=%d\nMaxConnections=%d\n[ExternalConnect]\nAcceptExternalConnections=1\nECAddress=127.0.0.1\nECPort=%d\nECPassword=%x\nUPnPECEnabled=0\n[AmuleApi]\nEnabled=0\n[WebServer]\nEnabled=0\n", tcp, udp, incoming, temp, e.options.UploadKB, e.options.DownloadKB, e.options.Connections, ec, digest)
+	cfg := fmt.Sprintf("[eMule]\nNick=Ark Download\nAutoconnect=0\nReconnect=1\nPort=%d\nUDPPort=%d\nUPnPEnabled=0\nConnectToKad=0\nConnectToED2K=0\nAddNewFilesPaused=1\nStartNextFile=0\nNewVersionCheck=0\nIncomingDir=%s\nTempDir=%s\nMaxUpload=%d\nMaxDownload=%d\nMaxConnections=%d\n[ExternalConnect]\nAcceptExternalConnections=1\nECAddress=127.0.0.1\nECPort=%d\nECPassword=%x\nUPnPECEnabled=0\n[AmuleApi]\nEnabled=0\n[WebServer]\nEnabled=0\n", tcp, udp, incoming, temp, e.options.UploadKB, e.options.DownloadKB, e.options.Connections, ec, digest)
 	// Only private configuration files are changed; existing engine metadata stays intact.
 	for name, data := range map[string]string{"amule.conf": cfg, "amuleapi.conf": fmt.Sprintf("[Server]\nBindAddress=127.0.0.1\nPort=%d\n[EC]\nHost=127.0.0.1\nPort=%d\nPasswordMD5=%x\n", api, ec, digest)} {
 		path := filepath.Join(e.cfg.StateDir, name)
@@ -180,6 +180,9 @@ func (e *Engine) startProcess(c context.Context) error {
 				if len(page.Downloads) < 100 {
 					break
 				}
+			}
+			if err = e.request(c, "PATCH", "preferences", map[string]any{"connection": map[string]any{"ed2k_enabled": true, "kad_enabled": true}}, nil); err != nil {
+				return err
 			}
 			success = true
 			return nil

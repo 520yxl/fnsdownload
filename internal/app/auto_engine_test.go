@@ -71,3 +71,30 @@ func TestBTAutomaticSelectionAndNoHTTPFallback(t *testing.T) {
 		t.Fatal("BT eligible for HTTP fallback")
 	}
 }
+
+func TestED2KDoesNotFallbackToHTTP(t *testing.T) {
+	m := engine.NewManager()
+	a := &availabilityEngine{name: "amule"}
+	_ = m.Register(a)
+	_ = m.Register(&availabilityEngine{name: "http"})
+	h := &Handler{engines: m}
+	ctx := context.Background()
+	source := "ed2k://|file|x|1024|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|/"
+	if h.autoSourceEngine(ctx, source, false) != "amule" {
+		t.Fatal("ED2K not routed to amule")
+	}
+	if h.autoSourceEngine(ctx, source, true) != "" {
+		t.Fatal("headers silently discarded")
+	}
+	a.failure = errors.New("unavailable")
+	if h.autoSourceEngine(ctx, source, false) != "" {
+		t.Fatal("ED2K fell back to HTTP")
+	}
+	if h.shouldFallback(engine.Task{ID: "ed2k-test", Engine: "amule", AutoEngine: true, Status: engine.StatusRunning}, time.Now()) {
+		t.Fatal("ED2K eligible for HTTP fallback")
+	}
+	if canonicalDownloadURL(source) != canonicalDownloadURL("ed2k://|file|renamed|1024|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA|/") {
+		t.Fatal("ED2K hash deduplication missing")
+	}
+}
+

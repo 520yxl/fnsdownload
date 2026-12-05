@@ -94,7 +94,7 @@ const amuleSettingsLoaded=ref(false)
 const amuleSettingsError=ref('')
 const amuleNetwork=ref('')
 const amuleBusy=ref(false)
-async function checkAmuleNetwork(bootstrap=false){if(amuleBusy.value)return;amuleBusy.value=true;try{if(bootstrap){await api('/api/amule/bootstrap',{method:'POST'});notification.value='已请求更新 ED2K 服务器和 Kad 节点'}const v=await api('/api/amule/network');amuleNetwork.value=JSON.stringify(v,null,2)}catch(e){amuleSettingsError.value=e instanceof Error?e.message:'无法读取 ED2K 网络状态'}finally{amuleBusy.value=false}}
+async function checkAmuleNetwork(bootstrap=false){if(amuleBusy.value)return;amuleBusy.value=true;try{if(bootstrap){await api('/api/amule/bootstrap',{method:'POST'});notify('已请求更新 ED2K 服务器和 Kad 节点')}const v=await api('/api/amule/network');const state=(s:string)=>({connected:'已连接',connecting:'连接中',disconnected:'未连接',firewalled:'连接受限'}[s]||s||'未知');amuleNetwork.value=`ED2K：${state(v.ed2k?.state)}${v.ed2k?.state==='connected'?(v.ed2k.high_id?'（High ID）':'（Low ID）'):''}\nKad：${state(v.kad?.state)}\n下载：${formatBytes(v.speeds?.download_speed_bytes_per_second||0)}/s；上传：${formatBytes(v.speeds?.upload_speed_bytes_per_second||0)}/s`}catch(e){amuleSettingsError.value=e instanceof Error?e.message:'无法读取 ED2K 网络状态'}finally{amuleBusy.value=false}}
 const engineChoices = [{name:'amule',label:'aMule（ED2K / 电驴）'},{name:'qbittorrent',label:'qBittorrent（BT / 磁力）'},{name:'xunlei',label:'迅雷'}, {name:'aria2',label:'aria2'}, {name:'http',label:'HTTP / HTTPS'}]
 const canCreate=computed(()=>{
  const names=hasTorrent.value?['qbittorrent']:url.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean).map(v=>v.toLowerCase().startsWith('ed2k:')?'amule':v.toLowerCase().startsWith('magnet:')?'qbittorrent':'http')

@@ -23,6 +23,8 @@ for name in ['amuled','amuleapi']:
 licenses=list(unpack.rglob('COPYING*'))+list(unpack.rglob('LICENSE*'))
 for i,p in enumerate(licenses):
     if p.is_file():shutil.copy2(p,runtime/('LICENSE-'+str(i)+'.txt'))
+if not licenses:
+    with urllib.request.urlopen('https://raw.githubusercontent.com/amule-org/amule/3.2.0/COPYING',timeout=60) as r:(runtime/'COPYING').write_bytes(r.read())
 (runtime/'SOURCE.txt').write_text('aMule 3.2.0 — GNU GPL v2\nhttps://github.com/amule-org/amule/tree/3.2.0\nhttps://github.com/amule-org/amule/releases/download/3.2.0/aMule-3.2.0-src.tar.gz\n'+sha+'  '+archive.name+'\n')
 print('Official amd64 aMule runtime bundled')
 

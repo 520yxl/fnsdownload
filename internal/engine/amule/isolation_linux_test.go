@@ -43,6 +43,13 @@ func TestOfficialNativeIsolation(t *testing.T) {
 	err := e.ready(ctx)
 	e.mu.Unlock()
 	if err != nil {
+		if b, readErr := os.ReadFile(filepath.Join(cfg.StateDir, "logfile")); readErr == nil {
+			for _, line := range strings.Split(string(b), "\n") {
+				if !strings.Contains(strings.ToLower(line), "password") && !strings.Contains(strings.ToLower(line), "token") {
+					t.Log(line)
+				}
+			}
+		}
 		t.Fatal(err)
 	}
 	other := NewManaged(cfg)
