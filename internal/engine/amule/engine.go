@@ -206,15 +206,28 @@ func (e *Engine) category(c context.Context, dir string) (int, error) {
 	if err := e.request(c, "POST", "categories", map[string]string{"name": name, "save_path": dir}, nil); err != nil {
 		return 0, err
 	}
-	if err := e.request(c, "GET", "categories?limit=256", nil, &v); err != nil {
-		return 0, err
-	}
-	for _, x := range v.Categories {
-		if x.Name == name && filepath.Clean(x.Path) == dir {
-			return x.Index, nil
+	deadline := time.NewTimer(3 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if err := e.request(c, "GET", "categories?limit=256", nil, &v); err != nil {
+			return 0, err
+		}
+		for _, x := range v.Categories {
+			if x.Name == name && filepath.Clean(x.Path) == dir {
+				return x.Index, nil
+			}
+		}
+		select {
+		case <-c.Done():
+			return 0, c.Err()
+		case <-deadline.C:
+			return 0, errors.New("ED2K 保存目录确认超时")
+		case <-tick.C:
 		}
 	}
-	return 0, errors.New("ED2K 保存目录未被引擎确认，未提交下载")
+
 }
 func (e *Engine) Create(c context.Context, r engine.CreateRequest) (engine.Task, error) {
 	e.mu.Lock()

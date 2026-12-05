@@ -10,11 +10,13 @@ import (
 )
 
 type managedProcess struct {
-	commands []*exec.Cmd
-	waits    []chan struct{}
-	done     chan struct{}
-	lock     *os.File
-	once     sync.Once
+	commands     []*exec.Cmd
+	waits        []chan struct{}
+	done         chan struct{}
+	lock         *os.File
+	once         sync.Once
+	diagnosticMu sync.Mutex
+	diagnostics  string
 }
 
 func checkBinary(c Config) error {

@@ -3,6 +3,7 @@
 package amule
 
 import (
+	"bytes"
 	"context"
 	"crypto/md5"
 	"crypto/rand"
@@ -107,7 +108,7 @@ func (e *Engine) startProcess(c context.Context) error {
 		return err
 	}
 	apiBin := filepath.Join(filepath.Dir(e.cfg.Binary), "amuleapi")
-	env := []string{"HOME=" + e.cfg.StateDir, "XDG_CONFIG_HOME=" + e.cfg.StateDir, "PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
+	env := []string{"HOME=" + e.cfg.StateDir, "XDG_CONFIG_HOME=" + e.cfg.StateDir, "PATH=/usr/bin:/bin", "LANG=C.UTF-8", "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt", "CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt"}
 	setter := exec.CommandContext(c, apiBin, "--config-dir="+e.cfg.StateDir, "--set-admin-pass-stdin")
 	setter.Env = env
 	setter.Stdin = strings.NewReader(e.password + "\n")
@@ -120,8 +121,9 @@ func (e *Engine) startProcess(c context.Context) error {
 		cmd := exec.Command(args[0], args[1:]...)
 		cmd.Dir = e.cfg.StateDir
 		cmd.Env = env
+		var stderr bytes.Buffer
 		cmd.Stdout = io.Discard
-		cmd.Stderr = io.Discard
+		cmd.Stderr = &stderr
 		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 		if err = cmd.Start(); err != nil {
 			return errors.New("无法启动应用自带 ED2K 引擎")
@@ -131,6 +133,14 @@ func (e *Engine) startProcess(c context.Context) error {
 		p.waits = append(p.waits, done)
 		go func() {
 			_ = cmd.Wait()
+			p.diagnosticMu.Lock()
+			for _, line := range strings.Split(stderr.String(), "\n") {
+				lower := strings.ToLower(line)
+				if !strings.Contains(lower, "password") && !strings.Contains(lower, "token") && !strings.Contains(lower, "secret") && !strings.Contains(lower, "cookie") && !strings.Contains(lower, "authorization") && !strings.Contains(line, e.password) {
+					p.diagnostics += filepath.Base(cmd.Path) + ": " + line + "; "
+				}
+			}
+			p.diagnosticMu.Unlock()
 			close(done)
 			p.once.Do(func() { close(p.done) })
 		}()
@@ -145,7 +155,10 @@ func (e *Engine) startProcess(c context.Context) error {
 		case <-c.Done():
 			return c.Err()
 		case <-p.done:
-			return errors.New("ED2K 引擎启动时退出")
+			p.diagnosticMu.Lock()
+			diagnostic := p.diagnostics
+			p.diagnosticMu.Unlock()
+			return fmt.Errorf("ED2K 引擎启动时退出：%s", diagnostic)
 		case <-deadline.C:
 			return errors.New("ED2K 引擎启动超时")
 		case <-tick.C:
