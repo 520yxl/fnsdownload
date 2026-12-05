@@ -17,9 +17,14 @@ for name in ['amuled','amuleapi']:
     if len(matches)!=1:raise SystemExit('Unexpected official archive layout: '+name)
     dest=runtime/name;shutil.copy2(matches[0],dest);dest.chmod(0o755)
     subprocess.run(['file',dest],check=True)
-    subprocess.run([dest,'--version'],check=True)
+    def version(args):
+        result=subprocess.run(args,capture_output=True,text=True)
+        print(result.stdout,flush=True)
+        if result.returncode not in (0,255) or '3.2.0' not in result.stdout:raise SystemExit('Official aMule version probe failed: '+result.stderr)
+    # wxBase's amuled --version intentionally exits -1 (255). Validate output too.
+    version([dest,'--version'])
     subprocess.run(['python3',root/'scripts/check-x86-baseline.py',dest],check=True)
-    subprocess.run(['qemu-x86_64','-cpu','qemu64',dest,'--version'],check=True)
+    version(['qemu-x86_64','-cpu','qemu64',dest,'--version'])
 licenses=list(unpack.rglob('COPYING*'))+list(unpack.rglob('LICENSE*'))
 for i,p in enumerate(licenses):
     if p.is_file():shutil.copy2(p,runtime/('LICENSE-'+str(i)+'.txt'))

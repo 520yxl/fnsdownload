@@ -379,7 +379,15 @@ async function refresh(silent = false) {
 }
 const duplicateDialog = ref<HTMLDialogElement | null>(null)
 const duplicateCount = ref(0)
+function ed2kIdentity(value:string) {
+ const p=value.trim().split('|')
+ if(p.length<6||p[0].toLowerCase()!=='ed2k://'||p[1]!=='file'||p.at(-1)!=='/'||!/^[a-f0-9]{32}$/i.test(p[4])||!/^\d+$/.test(p[3]))throw new Error('ED2K 文件链接格式无效')
+ const name=decodeURIComponent(p[2]);if(!name||name==='.'||name==='..'||/[\/\\\x00\r\n]/.test(name)||BigInt(p[3])<=0n||BigInt(p[3])>9223372036854775807n)throw new Error('ED2K 文件名或大小无效')
+ return 'ed2k:'+p[4].toLowerCase()
+}
 function canonicalURL(value: string) {
+ if(value.trim().toLowerCase().startsWith('ed2k:')){try{return ed2kIdentity(value)}catch{return value.trim()}}
+
  try { const parsed = new URL(value); if(parsed.protocol==='magnet:'){const xt=parsed.searchParams.getAll('xt');for(const key of xt){const h=key.match(/^urn:btih:([a-f0-9]{40})$/i);if(h)return 'magnet:'+h[1].toLowerCase()};for(const key of xt){const h=key.match(/^urn:btmh:1220([a-f0-9]{64})$/i);if(h)return 'magnet:'+h[1].slice(0,40).toLowerCase()}} parsed.hash=''; return parsed.href } catch { return value.trim() }
 }
 async function addTask(duplicates: 'ask' | 'skip' | 'allow' = 'ask') {
@@ -396,7 +404,7 @@ async function addTask(duplicates: 'ask' | 'skip' | 'allow' = 'ask') {
   let links = url.value.split(/\r?\n/).map(v => v.trim()).filter(Boolean)
   let headers: Record<string,string> = {}
   try {
-    for (const link of links) { const parsed = new URL(link); if (!['http:','https:','magnet:','ed2k:'].includes(parsed.protocol)) throw new Error('请输入有效的 HTTP、HTTPS、磁力或 ED2K 文件链接。') }
+    for (const link of links) { if(link.toLowerCase().startsWith('ed2k:')){ed2kIdentity(link);continue}; const parsed = new URL(link); if (!['http:','https:','magnet:','ed2k:'].includes(parsed.protocol)) throw new Error('请输入有效的 HTTP、HTTPS、磁力或 ED2K 文件链接。') }
     if (links.length > 1000) throw new Error('一次最多添加 1000 个链接。')
     for (const line of (supportsHeaders.value ? requestHeaders.value : '').split(/\r?\n/).filter(v => v.trim())) {
       const index = line.indexOf(':'); if (index < 1) throw new Error('请求头格式应为 名称: 值')
