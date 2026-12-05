@@ -1,13 +1,13 @@
 {
   ".url": {
-    "fnsdownload.main": {
-      "title": "MoxYi Download",
+    "com.download.moxyis.main": {
+      "title": "方舟下载器",
       "desc": "飞牛原生多引擎下载器",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
-      "gatewayPrefix": "/app/fnsdownload",
+      "gatewayPrefix": "/app/com.download.moxyis",
       "gatewaySocket": "app.sock",
-      "url": "/app/fnsdownload/",
+      "url": "/app/com.download.moxyis/",
       "width": 1280,
       "height": 820,
       "allUsers": false,
@@ -17,3 +17,4 @@
     }
   }
 }
+

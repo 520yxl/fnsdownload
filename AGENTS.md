@@ -1,11 +1,11 @@
-# AGENTS.md — MoxYi Download
+# AGENTS.md — 方舟下载器
 
 ## Project identity
 - Repository: 520yxl/fnsdownload
-- Product: MoxYi Download, a native fnOS desktop FPK application.
+- Product: 方舟下载器, a native fnOS desktop FPK application.
 - Supported target: x86_64 / amd64 only. Do not add ARM64 binaries, builds, package targets or compatibility claims.
 - Runtime and deployment: native Go process in fnOS FPK. Docker, Compose and containers are prohibited.
-- Authorization center: Thunder_auth, product_id `moxyi-download`, HMAC-SHA256, shared Login Token, scopes `xtask.p2sp` + `xindex.query`.
+- Authorization center: Thunder_auth, product_id `fnsdownload`, HMAC-SHA256, shared Login Token, scopes `xtask.p2sp` + `xindex.query`.
 
 ## Architecture
 - Go backend; Vue 3 static UI embedded with Go embed.
@@ -37,3 +37,4 @@
 - Build a native FPK with official fnpack; no Docker pipeline or image.
 - FPK build success does not prove real SDK login or downloads.
 - Validate installation, desktop launch, start/stop/restart, authorization, SDK login, HTTP(S) download, pause/resume/delete, upgrade and uninstall on a physical fnOS x86_64 NAS.
+

@@ -1,7 +1,8 @@
 [common]
-displayName="MoxYi Download"
+displayName="方舟下载器"
 desc="飞牛 fnOS 原生下载器。"
-changelog="0.2.3：采用飞牛统一网关，内置独立前端资源，仅支持 x86_64。"
+changelog="1.0.3：新增独立 aMule ED2K 下载引擎、自动选择、限速与网络设置；移除记录和卸载时保留下载文件。"
 [entry]
-title="MoxYi Download"
-desc="打开 MoxYi Download 下载管理界面。"
+title="方舟下载器"
+desc="打开 方舟下载器 下载管理界面。"
+
