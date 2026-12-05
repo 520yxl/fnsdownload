@@ -36,7 +36,7 @@ func lockUninstallEngines(root string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	owned := map[string]bool{exe: true, filepath.Join(filepath.Dir(exe), "aria2", "aria2c"): true, filepath.Join(filepath.Dir(exe), "qbittorrent", "qbittorrent-nox"): true}
+	owned := map[string]bool{filepath.Join(filepath.Dir(exe), "amule", "amuled"): true, filepath.Join(filepath.Dir(exe), "amule", "amuleapi"): true, exe: true, filepath.Join(filepath.Dir(exe), "aria2", "aria2c"): true, filepath.Join(filepath.Dir(exe), "qbittorrent", "qbittorrent-nox"): true}
 	for _, process := range processes {
 		pid, err := strconv.Atoi(process.Name())
 		if err != nil || pid == os.Getpid() {
@@ -53,7 +53,7 @@ func lockUninstallEngines(root string) (func(), error) {
 			_ = f.Close()
 		}
 	}
-	for _, name := range []string{"aria2", "qbittorrent"} {
+	for _, name := range []string{"aria2", "qbittorrent", "amule"} {
 		path := filepath.Join(root, "data", name, "instance.lock")
 		parent, err := filepath.EvalSymlinks(filepath.Dir(path))
 		if os.IsNotExist(err) {

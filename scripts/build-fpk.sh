@@ -22,6 +22,9 @@ export ARIA2_TEST_BINARY="$ARIA2_ROOT/aria2c"
 QB_ROOT="$ROOT/.cache/qbittorrent-runtime"
 python3 "$ROOT/scripts/build-qbittorrent.py"
 export QBITTORRENT_TEST_BINARY="$QB_ROOT/qbittorrent-nox"
+AMULE_ROOT="$ROOT/.cache/amule-runtime"
+python3 "$ROOT/scripts/bundle-amule.py"
+export AMULE_TEST_BINARY="$AMULE_ROOT/amuled"
 go test ./...
 go vet ./...
 for wizard_file in install upgrade uninstall config; do
@@ -61,6 +64,8 @@ mkdir -p "$WORK_ROOT" "$DIST"
 [[ -d "$WORK" ]] || { echo "fnpack create did not create $WORK" >&2; exit 1; }
 
 mkdir -p "$WORK/app/server" "$WORK/app/www" "$WORK/app/ui/images"
+mkdir -p "$WORK/app/server/amule"
+cp -a "$AMULE_ROOT/." "$WORK/app/server/amule/"
 mkdir -p "$WORK/app/server/aria2"
 cp -a "$ARIA2_ROOT/." "$WORK/app/server/aria2/"
 mkdir -p "$WORK/app/server/qbittorrent"
@@ -193,3 +198,4 @@ done
 if grep -Eq '(^|/)bin/' "$DIST/app-files.txt"; then echo "Unexpected app/bin directory"; exit 1; fi
 sha256sum "$DIST/fnsdownload-x86_64.fpk" > "$DIST/SHA256SUMS.txt"
 echo "FPK created: $DIST/fnsdownload-x86_64.fpk"
+

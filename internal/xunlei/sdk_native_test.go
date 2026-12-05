@@ -11,7 +11,7 @@ func TestOfficialNativeRuntime(t *testing.T) {
 	}
 	t.Logf("Official libdk runtime: %s", version)
 	client := New()
-	if err := client.Init("eGwtQ28zcDExODg2AAAAA24uAAA=", "1.0.2", t.TempDir()); err != nil {
+	if err := client.Init("eGwtQ28zcDExODg2AAAAA24uAAA=", "1.0.3", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	advanced := client.(Advanced)

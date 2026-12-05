@@ -89,10 +89,16 @@ const torrentInput=ref<HTMLInputElement|null>(null)
 const qbOptions=ref({download_kb:0,upload_kb:0,connections:200,dht:true,pex:true})
 const qbSettingsLoaded=ref(false)
 const qbSettingsError=ref('')
-const engineChoices = [{name:'qbittorrent',label:'qBittorrent（BT / 磁力）'},{name:'xunlei',label:'迅雷'}, {name:'aria2',label:'aria2'}, {name:'http',label:'HTTP / HTTPS'}]
+const amuleOptions=ref({download_kb:0,upload_kb:32,connections:200})
+const amuleSettingsLoaded=ref(false)
+const amuleSettingsError=ref('')
+const amuleNetwork=ref('')
+const amuleBusy=ref(false)
+async function checkAmuleNetwork(bootstrap=false){if(amuleBusy.value)return;amuleBusy.value=true;try{if(bootstrap){await api('/api/amule/bootstrap',{method:'POST'});notification.value='已请求更新 ED2K 服务器和 Kad 节点'}const v=await api('/api/amule/network');amuleNetwork.value=JSON.stringify(v,null,2)}catch(e){amuleSettingsError.value=e instanceof Error?e.message:'无法读取 ED2K 网络状态'}finally{amuleBusy.value=false}}
+const engineChoices = [{name:'amule',label:'aMule（ED2K / 电驴）'},{name:'qbittorrent',label:'qBittorrent（BT / 磁力）'},{name:'xunlei',label:'迅雷'}, {name:'aria2',label:'aria2'}, {name:'http',label:'HTTP / HTTPS'}]
 const canCreate=computed(()=>{
- const names=hasTorrent.value?['qbittorrent']:url.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean).map(v=>v.toLowerCase().startsWith('magnet:')?'qbittorrent':'http')
- return names.length>0&&names.every(kind=>{const choices=selectedEngine.value==='auto'?(kind==='qbittorrent'?['qbittorrent']:['xunlei','aria2','http']):[selectedEngine.value];return choices.some(name=>(kind==='qbittorrent')===(name==='qbittorrent')&&engines.value.some(e=>e.name===name&&e.ready))})
+ const names=hasTorrent.value?['qbittorrent']:url.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean).map(v=>v.toLowerCase().startsWith('ed2k:')?'amule':v.toLowerCase().startsWith('magnet:')?'qbittorrent':'http')
+ return names.length>0&&names.every(kind=>{const choices=selectedEngine.value==='auto'?(kind==='qbittorrent'?['qbittorrent']:kind==='amule'?['amule']:['xunlei','aria2','http']):[selectedEngine.value];return choices.some(name=>(kind==='qbittorrent')===(name==='qbittorrent')&&(kind==='amule')===(name==='amule')&&engines.value.some(e=>e.name===name&&e.ready))})
 })
 const supportsHeaders = computed(() => (selectedEngine.value === 'auto' || selectedEngine.value === 'xunlei') && engines.value.some(e => e.name === 'xunlei' && e.ready))
 // Empty means inherit the server's current default; explicit picks only affect this task.
@@ -247,7 +253,9 @@ async function openSettings() {
     aria2Options.value=result.options
     aria2SettingsLoaded.value=true
   } catch(e){aria2SettingsError.value=e instanceof Error ? e.message : '无法加载 aria2 设置'}
-  try {qbOptions.value=(await api('/api/qbittorrent/settings')).options;qbSettingsLoaded.value=true} catch(e){qbSettingsError.value=e instanceof Error?e.message:'无法加载 qBittorrent 设置'}
+  amuleSettingsLoaded.value=false;amuleSettingsError.value='';
+ try{amuleOptions.value=(await api('/api/amule/settings')).options;amuleSettingsLoaded.value=true}catch(e){amuleSettingsError.value=e instanceof Error?e.message:'无法加载 ED2K 设置'}
+ try {qbOptions.value=(await api('/api/qbittorrent/settings')).options;qbSettingsLoaded.value=true} catch(e){qbSettingsError.value=e instanceof Error?e.message:'无法加载 qBittorrent 设置'}
 }
 async function saveSettings() {
   if (savingSettings.value) return
@@ -264,6 +272,7 @@ async function saveSettings() {
     generalSaved = true
     scheduleRefresh()
     if (sdkSettingsLoaded.value) await api('/api/xunlei/settings', {method:'PUT',body:JSON.stringify(xunleiOptions.value)})
+    if(amuleSettingsLoaded.value) await api('/api/amule/settings',{method:'PUT',body:JSON.stringify(amuleOptions.value)})
     if(qbSettingsLoaded.value) await api('/api/qbittorrent/settings',{method:'PUT',body:JSON.stringify(qbOptions.value)})
     if (aria2SettingsLoaded.value) await api('/api/aria2/settings',{method:'PUT',body:JSON.stringify(aria2Options.value)})
     notify('下载器设置已保存')
@@ -387,7 +396,7 @@ async function addTask(duplicates: 'ask' | 'skip' | 'allow' = 'ask') {
   let links = url.value.split(/\r?\n/).map(v => v.trim()).filter(Boolean)
   let headers: Record<string,string> = {}
   try {
-    for (const link of links) { const parsed = new URL(link); if (!['http:','https:','magnet:'].includes(parsed.protocol)) throw new Error('请输入有效的 HTTP、HTTPS 或磁力链接。') }
+    for (const link of links) { const parsed = new URL(link); if (!['http:','https:','magnet:','ed2k:'].includes(parsed.protocol)) throw new Error('请输入有效的 HTTP、HTTPS、磁力或 ED2K 文件链接。') }
     if (links.length > 1000) throw new Error('一次最多添加 1000 个链接。')
     for (const line of (supportsHeaders.value ? requestHeaders.value : '').split(/\r?\n/).filter(v => v.trim())) {
       const index = line.indexOf(':'); if (index < 1) throw new Error('请求头格式应为 名称: 值')
@@ -581,6 +590,17 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
           <small>用于磁力和种子下载，下载期间会上传数据，完成后停止做种。配置与任务记录保存在本应用，设置不影响其他 qBittorrent。</small>
         </fieldset>
         <p v-else-if="qbSettingsError" class="error-box form-message" role="alert">{{ qbSettingsError }}</p>
+        <fieldset v-if="amuleSettingsLoaded" class="sdk-settings" :disabled="savingSettings || amuleBusy">
+          <legend>ED2K / 电驴（aMule）</legend>
+          <label><span>下载限速（KiB/s，0 不限速）</span><input v-model.number="amuleOptions.download_kb" type="number" min="0" max="1048576" required /></label>
+          <label><span>上传限速（KiB/s，至少 1）</span><input v-model.number="amuleOptions.upload_kb" type="number" min="1" max="1048576" required /></label>
+          <label><span>最大连接数</span><input v-model.number="amuleOptions.connections" type="number" min="20" max="2000" required /></label>
+          <small>ED2K 会上传本应用下载的数据；默认上传限速 32 KiB/s。上传低于 10 KiB/s 时，引擎会相应限制下载速度。文件保存在所选目录的 Ark-ED2K 子目录中。首次下载自动请求服务器和 Kad 节点列表；无来源时需要等待。</small>
+          <button type="button" @click="checkAmuleNetwork()">查看网络状态</button>
+          <button type="button" @click="checkAmuleNetwork(true)">更新服务器与 Kad 节点</button>
+          <pre v-if="amuleNetwork" style="white-space:pre-wrap;overflow-wrap:anywhere">{{ amuleNetwork }}</pre>
+          <p v-if="amuleSettingsError" class="error-box">{{ amuleSettingsError }}</p>
+        </fieldset>
         <fieldset v-if="aria2SettingsLoaded" class="sdk-settings" :disabled="savingSettings">
           <legend>aria2 引擎</legend>
           <label><span>每个任务的下载分段数</span><input v-model.number="aria2Options.split" type="number" min="1" max="16" required /></label>
@@ -618,13 +638,13 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
     <div class="modal-header"><div><span class="modal-eyebrow">NEW DOWNLOAD</span><h2 id="create-title">新建下载</h2><p>添加链接，其余交给下载器。</p></div><button class="close-button" @click="createDialog?.close()" :disabled="submitting" aria-label="关闭新建下载">×</button></div>
     <form @submit.prevent="addTask()" :aria-busy="submitting">
       <div class="modal-body create-form">
-        <label class="url-field"><span>下载链接</span><textarea id="download-url" v-model="url" placeholder="粘贴 HTTP / HTTPS 或磁力链接" :required="!hasTorrent" autofocus :disabled="submitting" rows="3"></textarea><small>支持批量下载，每行一个链接。</small></label>
+        <label class="url-field"><span>下载链接</span><textarea id="download-url" v-model="url" placeholder="粘贴 HTTP / HTTPS、磁力或 ED2K 文件链接" :required="!hasTorrent" autofocus :disabled="submitting" rows="3"></textarea><small>支持批量下载，每行一个链接。</small></label>
         <div class="torrent-source"><span>或导入种子文件</span><div class="torrent-actions"><button type="button" :disabled="submitting || pickingTorrent" @click="chooseNASTorrent">{{ pickingTorrent ? '选择中…' : 'NAS 文件' }}</button><button type="button" :disabled="submitting" @click="torrentInput?.click()">本地上传</button><button v-if="hasTorrent" type="button" :disabled="submitting" @click="clearTorrent">清除</button></div><input ref="torrentInput" hidden type="file" accept=".torrent,application/x-bittorrent" :disabled="submitting" @change="localTorrentChanged" /><small>{{ hasTorrent ? torrentName + (torrentPath ? ' · NAS 文件' : ' · 本地文件') : '支持 .torrent 文件，最大 8 MB' }}</small></div>
         <div class="directory-field"><span>保存目录</span><div class="directory-controls"><input aria-label="保存目录" :value="directory || (loadingCreateSettings ? '正在读取默认目录…' : preferences.directory || '应用默认下载目录')" readonly /><button type="button" class="secondary-button" @click="chooseDirectory()" :disabled="submitting || pickingDirectory">{{ pickingDirectory ? '正在打开…' : '选择目录' }}</button><button v-if="directory" type="button" class="secondary-button" @click="directory=''" :disabled="submitting">使用默认目录</button></div><small>默认跟随设置中的保存目录；单独选择仅对本次下载生效。</small><p v-if="directoryError" role="alert" class="error-banner">{{ directoryError }}</p></div>
         <div class="create-advanced">
           <button type="button" class="advanced-toggle" :aria-expanded="createAdvanced" aria-controls="create-advanced-options" @click="createAdvanced=!createAdvanced"><span>高级设置</span><svg viewBox="0 0 24 24" :class="{expanded:createAdvanced}" aria-hidden="true"><path d="m8 10 4 4 4-4" /></svg></button>
           <div v-show="createAdvanced" id="create-advanced-options" class="advanced-options">
-            <label><span>下载引擎</span><select v-model="selectedEngine" :disabled="submitting" aria-label="下载引擎"><option value="auto">自动智能选择（推荐）</option><option v-for="choice in engineChoices" :key="choice.name" :value="choice.name" :disabled="!engines.some(e => e.name===choice.name && e.ready)">{{ choice.label }}{{ engines.some(e => e.name===choice.name && e.ready) ? '' : '（不可用）' }}</option></select><small>{{ selectedEngine==='auto' ? '磁力和种子使用 qBittorrent；普通链接优先迅雷，其次 aria2、HTTP，并支持自动切换。' : '本次下载使用指定引擎，批量链接也使用此引擎。' }}</small></label>
+            <label><span>下载引擎</span><select v-model="selectedEngine" :disabled="submitting" aria-label="下载引擎"><option value="auto">自动智能选择（推荐）</option><option v-for="choice in engineChoices" :key="choice.name" :value="choice.name" :disabled="!engines.some(e => e.name===choice.name && e.ready)">{{ choice.label }}{{ engines.some(e => e.name===choice.name && e.ready) ? '' : '（不可用）' }}</option></select><small>{{ selectedEngine==='auto' ? 'ED2K 使用 aMule；磁力和种子使用 qBittorrent；普通链接优先迅雷，其次 aria2、HTTP，并支持自动切换。' : '本次下载使用指定引擎，批量链接也使用此引擎。' }}</small></label>
 
         <template v-if="supportsHeaders">
           <label><span>自定义 HTTP 请求头（单文件任务）</span><textarea v-model="requestHeaders" rows="2" :disabled="submitting" placeholder="Referer: https://example.com/" /><small>每行一个 名称: 值。请求头不保存到应用数据库。</small></label>

@@ -89,7 +89,7 @@ func uninstallRoot(path, parent string) (string, error) {
 
 func uninstallDownloadPaths(root string) ([]string, error) {
 	// Historical releases stored downloads alongside private state. Keep those in place.
-	paths := []string{filepath.Join(root, "data", "downloads"), filepath.Join(root, "downloads")}
+	paths := []string{filepath.Join(root,"data","downloads","Ark-ED2K"),filepath.Join(root, "data", "downloads"), filepath.Join(root, "downloads")}
 	settings := filepath.Join(root, "data", "settings.json")
 	if data, err := os.ReadFile(settings); err == nil {
 		var v struct {

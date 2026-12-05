@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/520yxl/fnsdownload/internal/engine"
+	amuleengine "github.com/520yxl/fnsdownload/internal/engine/amule"
 	aria2engine "github.com/520yxl/fnsdownload/internal/engine/aria2"
 	httpengine "github.com/520yxl/fnsdownload/internal/engine/http"
 	qbengine "github.com/520yxl/fnsdownload/internal/engine/qbittorrent"
@@ -22,6 +23,7 @@ import (
 )
 
 type Handler struct {
+	amuleEngine   *amuleengine.Engine
 	progressWatch map[string]progressWatch
 	spaceProbe    func(string) (volumeSpace, error)
 	spaceWait     map[string]string
@@ -70,6 +72,14 @@ func NewHandler(cfg Config) (*Handler, error) {
 			return nil, err
 		}
 	}
+	var amuleAdapter *amuleengine.Engine
+	if cfg.AmuleBinary != "" {
+		amuleAdapter = amuleengine.NewManaged(amuleengine.Config{Binary: cfg.AmuleBinary, StateDir: cfg.AmuleStateDir, DownloadDir: cfg.DownloadDir})
+		if err := manager.Register(amuleAdapter); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+	}
 	var qbAdapter *qbengine.Engine
 	if cfg.QBittorrentBinary != "" {
 		qbAdapter = qbengine.NewManaged(qbengine.Config{Binary: cfg.QBittorrentBinary, StateDir: cfg.QBittorrentStateDir})
@@ -83,7 +93,7 @@ func NewHandler(cfg Config) (*Handler, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	h := &Handler{cfg: cfg, mux: http.NewServeMux(), engines: manager, store: db, httpEngine: httpAdapter, xunleiEngine: xunleiAdapter, aria2Engine: aria2Adapter, qbEngine: qbAdapter}
+	h := &Handler{cfg: cfg, mux: http.NewServeMux(), engines: manager, store: db, httpEngine: httpAdapter, xunleiEngine: xunleiAdapter, aria2Engine: aria2Adapter, qbEngine: qbAdapter, amuleEngine: amuleAdapter}
 	if err := h.restoreTasks(); err != nil {
 		_ = manager.Close()
 		_ = db.Close()
@@ -113,6 +123,15 @@ func (h *Handler) restoreTasks() error {
 		}
 		h.retryBlocked[task.ID] = true
 		task.RetryAt = nil
+		if task.Engine == "amule" && h.amuleEngine != nil {
+			native := task
+			native.ID = nativeTaskID(task)
+			native.NativeID = ""
+			restored := bindTask(h.amuleEngine.RestoreTask(native), task)
+			if err := h.store.Upsert(ctx, restored); err != nil {
+				return err
+			}
+		}
 		if task.Engine == "qbittorrent" && h.qbEngine != nil {
 			native := task
 			native.ID = nativeTaskID(task)
@@ -201,10 +220,11 @@ func (h *Handler) Close() error {
 func (h *Handler) routes() {
 	h.settingsRoutes()
 	h.aria2Routes()
+	h.amuleRoutes()
 	h.qbRoutes()
 	h.xunleiRoutes()
 	h.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"ok": true, "service": "fnsdownload", "version": "1.0.2", "runtime": "go", "database": "sqlite"})
+		writeJSON(w, 200, map[string]any{"ok": true, "service": "fnsdownload", "version": "1.0.3", "runtime": "go", "database": "sqlite"})
 	})
 	h.mux.HandleFunc("GET /api/system", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"download_dir": filepath.Clean(h.cfg.DownloadDir), "data_dir": filepath.Clean(h.cfg.DataDir), "database": "sqlite"})
@@ -348,6 +368,15 @@ func (h *Handler) createTask(w http.ResponseWriter, r *http.Request) {
 		}
 		input.URL = source
 	}
+	ed2k := strings.HasPrefix(strings.ToLower(strings.TrimSpace(input.URL)), "ed2k:")
+	if ed2k {
+		f, err := amuleengine.ParseLink(input.URL)
+		if err != nil {
+			writeError(w, 400, err.Error())
+			return
+		}
+		input.URL = f.Link()
+	}
 	bt := strings.HasPrefix(strings.ToLower(strings.TrimSpace(input.URL)), "magnet:")
 	if bt {
 		if _, err := qbengine.MagnetHash(input.URL); err != nil {
@@ -379,6 +408,10 @@ func (h *Handler) createTask(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 503, "当前没有满足任务要求的可用下载引擎")
 			return
 		}
+	}
+	if ed2k != (input.Engine == "amule") {
+		writeError(w, 400, "ED2K 文件链接请使用 aMule 引擎")
+		return
 	}
 	if bt != (input.Engine == "qbittorrent") {
 		writeError(w, 400, "磁力链接和种子请使用 qBittorrent；普通链接请使用 HTTP 下载引擎")
@@ -414,7 +447,7 @@ func (h *Handler) createTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, err.Error())
 		return
 	}
-	task.AutoEngine = automatic && !bt
+	task.AutoEngine = automatic && !bt && !ed2k
 	task.HeadersRequired = len(input.Headers) > 0
 	task.TriedEngines = []string{task.Engine}
 	task.FallbackRoot = dir
@@ -592,6 +625,9 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 
 // Preserve query parameters and path case: signed URLs can depend on both.
 func canonicalDownloadURL(raw string) string {
+	if f, err := amuleengine.ParseLink(raw); err == nil {
+		return "ed2k:" + f.Hash
+	}
 	if hash, err := qbengine.MagnetHash(raw); err == nil {
 		return "magnet:" + hash
 	}

@@ -20,6 +20,15 @@ func (h *Handler) autoEngine(ctx context.Context, needsHeaders bool) string {
 }
 
 func (h *Handler) autoSourceEngine(ctx context.Context, source string, needsHeaders bool) string {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(source)), "ed2k:") {
+		if needsHeaders {
+			return ""
+		}
+		if e, ok := h.engines.Get("amule"); ok && e.Health(ctx) == nil {
+			return "amule"
+		}
+		return ""
+	}
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(source)), "magnet:") {
 		if needsHeaders {
 			return ""
@@ -31,3 +40,4 @@ func (h *Handler) autoSourceEngine(ctx context.Context, source string, needsHead
 	}
 	return h.autoEngine(ctx, needsHeaders)
 }
+

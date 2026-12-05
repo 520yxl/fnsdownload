@@ -7,6 +7,8 @@ import (
 )
 
 type Config struct {
+	AmuleBinary         string
+	AmuleStateDir       string
 	Xunlei              xunleiengine.Config
 	SocketPath          string
 	DataDir             string
@@ -25,7 +27,9 @@ func ConfigFromEnv() Config {
 	data := env("DATA_DIR", filepath.Join(env("TRIM_PKGVAR", "."), "data"))
 	downloads := env("DOWNLOAD_DIR", filepath.Join(env("TRIM_APPDEST_VOL", "."), "@appshare", "fnsdownload", "downloads"))
 	return Config{
-		Xunlei:              xunleiengine.Config{BundledSecretFile: filepath.Join(appDest, "config", "thunder-auth.secret"), AppID: env("XUNLEI_APP_ID", "eGwtQ28zcDExODg2AAAAA24uAAA="), Version: "1.0.2", StateDir: filepath.Join(data, "xunlei"), AuthURL: env("THUNDER_AUTH_URL", "https://thunder-auth.moxyi.cn"), SecretFile: env("THUNDER_AUTH_SECRET_FILE", filepath.Join(env("TRIM_PKGVAR", "."), "config", "thunder-auth.secret"))},
+		AmuleBinary:         filepath.Join(appDest, "server", "amule", "amuled"),
+		AmuleStateDir:       filepath.Join(data, "amule"),
+		Xunlei:              xunleiengine.Config{BundledSecretFile: filepath.Join(appDest, "config", "thunder-auth.secret"), AppID: env("XUNLEI_APP_ID", "eGwtQ28zcDExODg2AAAAA24uAAA="), Version: "1.0.3", StateDir: filepath.Join(data, "xunlei"), AuthURL: env("THUNDER_AUTH_URL", "https://thunder-auth.moxyi.cn"), SecretFile: env("THUNDER_AUTH_SECRET_FILE", filepath.Join(env("TRIM_PKGVAR", "."), "config", "thunder-auth.secret"))},
 		SocketPath:          filepath.Join(appDest, "app.sock"),
 		DataDir:             data,
 		DatabasePath:        filepath.Join(data, "tasks.db"),
