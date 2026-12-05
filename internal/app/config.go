@@ -25,17 +25,17 @@ type Config struct {
 func ConfigFromEnv() Config {
 	appDest := env("TRIM_APPDEST", ".")
 	data := env("DATA_DIR", filepath.Join(env("TRIM_PKGVAR", "."), "data"))
-	downloads := env("DOWNLOAD_DIR", filepath.Join(env("TRIM_APPDEST_VOL", "."), "@appshare", "fnsdownload", "downloads"))
+	downloads := env("DOWNLOAD_DIR", filepath.Join(env("TRIM_APPDEST_VOL", "."), "@appshare", "com.download.moxyis", "downloads"))
 	return Config{
 		AmuleBinary:         filepath.Join(appDest, "server", "amule", "amuled"),
 		AmuleStateDir:       filepath.Join(data, "amule"),
-		Xunlei:              xunleiengine.Config{BundledSecretFile: filepath.Join(appDest, "config", "thunder-auth.secret"), AppID: env("XUNLEI_APP_ID", "eGwtQ28zcDExODg2AAAAA24uAAA="), Version: "1.0.3", StateDir: filepath.Join(data, "xunlei"), AuthURL: env("THUNDER_AUTH_URL", "https://thunder-auth.moxyi.cn"), SecretFile: env("THUNDER_AUTH_SECRET_FILE", filepath.Join(env("TRIM_PKGVAR", "."), "config", "thunder-auth.secret"))},
+		Xunlei:              xunleiengine.Config{BundledSecretFile: filepath.Join(appDest, "config", "thunder-auth.secret"), AppID: env("XUNLEI_APP_ID", "eGwtQ28zcDExODg2AAAAA24uAAA="), Version: "1.0.5", StateDir: filepath.Join(data, "xunlei"), AuthURL: env("THUNDER_AUTH_URL", "https://thunder-auth.moxyi.cn"), SecretFile: env("THUNDER_AUTH_SECRET_FILE", filepath.Join(env("TRIM_PKGVAR", "."), "config", "thunder-auth.secret"))},
 		SocketPath:          filepath.Join(appDest, "app.sock"),
 		DataDir:             data,
 		DatabasePath:        filepath.Join(data, "tasks.db"),
 		DownloadDir:         downloads,
 		UIPath:              env("UI_DIR", filepath.Join(appDest, "www")),
-		GatewayPrefix:       "/app/fnsdownload",
+		GatewayPrefix:       "/app/com.download.moxyis",
 		QBittorrentBinary:   filepath.Join(appDest, "server", "qbittorrent", "qbittorrent-nox"),
 		QBittorrentStateDir: filepath.Join(data, "qbittorrent"),
 		Aria2Binary:         filepath.Join(appDest, "server", "aria2", "aria2c"),

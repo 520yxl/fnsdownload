@@ -31,7 +31,7 @@ func CleanupUninstall(pkgvar, home string) error {
 			return err
 		}
 		if err == nil && !withinDirectory(root, h) {
-			if filepath.Base(h) != "fnsdownload" || (filepath.Base(filepath.Dir(h)) != "@apphome" && filepath.Clean(filepath.Dir(h)) != "/home") {
+			if filepath.Base(h) != "com.download.moxyis" || (filepath.Base(filepath.Dir(h)) != "@apphome" && filepath.Clean(filepath.Dir(h)) != "/home") {
 				return errors.New("拒绝清理无法确认归属的应用 HOME")
 			}
 			roots = append(roots, h)
@@ -81,7 +81,7 @@ func uninstallRoot(path, parent string) (string, error) {
 		return "", err
 	}
 	volume := filepath.Dir(filepath.Dir(r))
-	if filepath.Base(r) != "fnsdownload" || filepath.Base(filepath.Dir(r)) != parent || !regexp.MustCompile(`^vol[0-9]+$`).MatchString(filepath.Base(volume)) {
+	if filepath.Base(r) != "com.download.moxyis" || filepath.Base(filepath.Dir(r)) != parent || !regexp.MustCompile(`^vol[0-9]+$`).MatchString(filepath.Base(volume)) {
 		return "", errors.New("拒绝清理非本应用的数据目录")
 	}
 	return r, nil

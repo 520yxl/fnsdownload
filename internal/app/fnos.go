@@ -26,7 +26,7 @@ func callFnos(ctx context.Context, method string, data, result any) error {
 	if token == "" {
 		return errors.New("飞牛目录授权不可用，请从飞牛桌面打开应用并确认系统支持开放 API")
 	}
-	body, err := json.Marshal(map[string]any{"req": method, "appName": "fnsdownload", "data": data})
+	body, err := json.Marshal(map[string]any{"req": method, "appName": "com.download.moxyis", "data": data})
 	if err != nil {
 		return err
 	}
@@ -106,3 +106,4 @@ func withinDirectory(root, target string) bool {
 	rel, err := filepath.Rel(root, target)
 	return err == nil && rel != ".." && !filepath.IsAbs(rel) && (len(rel) < 3 || rel[:3] != ".."+string(filepath.Separator))
 }
+

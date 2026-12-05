@@ -11,7 +11,7 @@ import (
 
 func uninstallFixture(t *testing.T) string {
 	t.Helper()
-	r := filepath.Join(t.TempDir(), "vol1", "@appdata", "fnsdownload")
+	r := filepath.Join(t.TempDir(), "vol1", "@appdata", "com.download.moxyis")
 	if err := os.MkdirAll(filepath.Join(r, "data"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestUninstallDoesNotFollowDirectorySymlinks(t *testing.T) {
 
 func TestUninstallCleansPrivateHomeButPreservesSelectedDownloads(t *testing.T) {
 	r := uninstallFixture(t)
-	home := filepath.Join(filepath.Dir(filepath.Dir(r)), "@apphome", "fnsdownload")
+	home := filepath.Join(filepath.Dir(filepath.Dir(r)), "@apphome", "com.download.moxyis")
 	file := filepath.Join(home, "downloads", "saved.bin")
 	putUninstallFile(t, file)
 	cache := filepath.Join(home, ".cache", "engine", "cache")

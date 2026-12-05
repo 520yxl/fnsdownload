@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory(prefix='uninstall-',dir=ROOT/'.cache') as tmp:
     base=pathlib.Path(tmp)
     commands=base/'cmd';commands.mkdir()
     target=base/'target';(target/'server').mkdir(parents=True)
-    state=base/'vol1/@appdata/fnsdownload';state.mkdir(parents=True)
+    state=base/'vol1/@appdata/com.download.moxyis';state.mkdir(parents=True)
     for name in ['main','uninstall_init','uninstall_callback']:
         p=commands/name;p.write_text((ROOT/'cmd'/name).read_text(),newline='\n');p.chmod(0o755)
     trace=base/'cleanup-called'

@@ -19,7 +19,7 @@ function remainingTime(task: Task) {
   if (task.total_bytes <= 0 || task.speed_bytes <= 0 || task.completed_bytes >= task.total_bytes) return '计算中'
   return formatDuration(Math.ceil((task.total_bytes - task.completed_bytes) / task.speed_bytes))
 }
-const base = '/app/fnsdownload'
+const base = '/app/com.download.moxyis'
 type ThemeMode = 'light' | 'dark' | 'auto'
 const themeOptions: {id: ThemeMode; label: string; path: string}[] = [
   {id:'light',label:'浅色模式',path:'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0'},
@@ -73,7 +73,7 @@ async function chooseNASTorrent() {
     if (fnos.isStandaloneWeb) {
       if (['localhost','127.0.0.1'].includes(location.hostname)) throw new Error('请在飞牛桌面中选择 NAS 种子文件。')
       torrentAuthState=crypto.randomUUID()
-      await fnos.openAppAuth('pickUserFile',{appName:'fnsdownload',directory:false,accept:['.torrent'],state:torrentAuthState,redirectUri:base+'/?directory-callback=1',sidebarGroup:['myFiles','otherShare','favorites']},{target:'_blank',features:'width=750,height=630'})
+      await fnos.openAppAuth('pickUserFile',{appName:'com.download.moxyis',directory:false,accept:['.torrent'],state:torrentAuthState,redirectUri:base+'/?directory-callback=1',sidebarGroup:['myFiles','otherShare','favorites']},{target:'_blank',features:'width=750,height=630'})
     } else {
       createDialog.value?.close()
       try {
@@ -140,13 +140,13 @@ const directoryError = ref('')
 const fnos = new TrimApp()
 let directoryAuthState = ''
 function acceptDirectoryResult(result: AppAuthResult) {
-  if(result && torrentAuthState && result.state===torrentAuthState && result.appName==='fnsdownload' && result.method==='pickUserFile') {
+  if(result && torrentAuthState && result.state===torrentAuthState && result.appName==='com.download.moxyis' && result.method==='pickUserFile') {
     torrentAuthState=''
     if(result.status==='success' && result.path?.length) {clearTorrent();torrentPath.value=result.path[0]}
     else if(result.status==='error') createError.value='种子文件授权失败，请重试。'
     return
   }
-  if (!result || !directoryAuthState || result.state !== directoryAuthState || result.appName !== 'fnsdownload' || result.method !== 'pickUserFile') return
+  if (!result || !directoryAuthState || result.state !== directoryAuthState || result.appName !== 'com.download.moxyis' || result.method !== 'pickUserFile') return
   directoryAuthState = ''
   if (result.status === 'success' && result.path?.length) { if (settingsPicking.value) settingsDraft.value.directory = result.path[0]; else directory.value = result.path[0] }
   else if (result.status === 'error') directoryError.value = '目录授权失败，请重试。'
@@ -165,7 +165,7 @@ async function chooseDirectory(forSettings = false) {
       if (['localhost','127.0.0.1'].includes(location.hostname)) throw new Error('请在飞牛桌面中打开应用，使用 NAS 的目录选择器。')
       directoryAuthState = crypto.randomUUID()
       await fnos.openAppAuth('pickUserFile', {
-        appName:'fnsdownload', directory:true, state:directoryAuthState,
+        appName:'com.download.moxyis', directory:true, state:directoryAuthState,
         redirectUri:base+'/?directory-callback=1', sidebarGroup:['myFiles','otherShare','favorites'],
       }, {target:'_blank',features:'width=750,height=630'})
     } else {

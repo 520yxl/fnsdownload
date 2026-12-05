@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       publish_release:
-        description: Publish the public Ark Download 1.0.4 release (no product credential)
+        description: Publish the public Ark Download 1.0.5 release (no product credential)
         type: boolean
         default: false
 jobs:
@@ -119,12 +119,12 @@ jobs:
         with:
           name: fnsdownload-x86_64-${{ github.sha }}
           path: release-artifact
-      - name: Publish verified public 1.0.4 package
+      - name: Publish verified public 1.0.5 package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          grep -Fxq 'version=1.0.4' manifest
+          grep -Fxq 'version=1.0.5' manifest
           grep -Fxq 'PRODUCT_CREDENTIAL=external' release-artifact/build-info.txt
           grep -Fxq 'SDK_BUILD=enabled' release-artifact/build-info.txt
           grep -Fxq 'CPU_BASELINE_TEST=qemu64 passed' release-artifact/build-info.txt
@@ -134,9 +134,9 @@ jobs:
           expected=(root/'SHA256SUMS.txt').read_text().split()[0]
           assert hashlib.sha256((root/'fnsdownload-x86_64.fpk').read_bytes()).hexdigest()==expected
           PY
-          cp release-artifact/fnsdownload-x86_64.fpk release-artifact/ArkDownload-1.0.4-x86_64.fpk
+          cp release-artifact/fnsdownload-x86_64.fpk release-artifact/ArkDownload-1.0.5-x86_64.fpk
           cd release-artifact
-          sha256sum ArkDownload-1.0.4-x86_64.fpk > SHA256SUMS-public.txt
+          sha256sum ArkDownload-1.0.5-x86_64.fpk > SHA256SUMS-public.txt
           cd ..
-          gh release create v1.0.4 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "方舟下载器 1.0.4" --notes-file docs/releases/1.0.4.md --latest release-artifact/ArkDownload-1.0.4-x86_64.fpk release-artifact/SHA256SUMS-public.txt release-artifact/build-info.txt
+          gh release create v1.0.5 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "方舟下载器 1.0.5" --notes-file docs/releases/1.0.5.md --latest release-artifact/ArkDownload-1.0.5-x86_64.fpk release-artifact/SHA256SUMS-public.txt release-artifact/build-info.txt
 

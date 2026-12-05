@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix="fns-baseline-") as temporary:
             connection.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             connection.sock.settimeout(5)
             connection.sock.connect(str(root / "app.sock"))
-            connection.request("GET", "/app/fnsdownload/api/health")
+            connection.request("GET", "/app/com.download.moxyis/api/health")
             response = connection.getresponse()
             result = json.loads(response.read())
             assert response.status == 200 and result.get("ok"), result
@@ -42,3 +42,4 @@ with tempfile.TemporaryDirectory(prefix="fns-baseline-") as temporary:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+
