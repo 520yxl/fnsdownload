@@ -3,7 +3,6 @@
 package amule
 
 import (
-	"bytes"
 	"context"
 	"crypto/md5"
 	"crypto/rand"
@@ -121,8 +120,8 @@ func (e *Engine) startProcess(c context.Context) error {
 		cmd := exec.Command(args[0], args[1:]...)
 		cmd.Dir = e.cfg.StateDir
 		cmd.Env = env
-		var stderr bytes.Buffer
-		cmd.Stdout = io.Discard
+		var stderr cappedOutput
+		cmd.Stdout = &stderr
 		cmd.Stderr = &stderr
 		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 		if err = cmd.Start(); err != nil {
@@ -144,6 +143,24 @@ func (e *Engine) startProcess(c context.Context) error {
 			close(done)
 			p.once.Do(func() { close(p.done) })
 		}()
+		if len(p.commands) == 1 {
+			until := time.Now().Add(3 * time.Second)
+			for {
+				conn, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", ec), 100*time.Millisecond)
+				if err == nil {
+					conn.Close()
+					break
+				}
+				if time.Now().After(until) {
+					return errors.New("ED2K 核心控制端口未就绪")
+				}
+				select {
+				case <-c.Done():
+					return c.Err()
+				case <-time.After(50 * time.Millisecond):
+				}
+			}
+		}
 	}
 	e.endpoint = fmt.Sprintf("http://127.0.0.1:%d", api)
 	deadline := time.NewTimer(8 * time.Second)

@@ -1,6 +1,7 @@
 package amule
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"os/exec"
@@ -30,5 +31,19 @@ func checkBinary(c Config) error {
 		return errors.New("ED2K 独立实例路径无效")
 	}
 	return nil
+}
+
+// Bound subprocess diagnostics in memory; credentials are filtered before use.
+type cappedOutput struct{ bytes.Buffer }
+
+func (b *cappedOutput) Write(p []byte) (int, error) {
+	n := len(p)
+	if remaining := 8192 - b.Len(); remaining > 0 {
+		if len(p) > remaining {
+			p = p[:remaining]
+		}
+		_, _ = b.Buffer.Write(p)
+	}
+	return n, nil
 }
 
