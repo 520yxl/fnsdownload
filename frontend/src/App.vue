@@ -19,7 +19,7 @@ function remainingTime(task: Task) {
   if (task.total_bytes <= 0 || task.speed_bytes <= 0 || task.completed_bytes >= task.total_bytes) return '计算中'
   return formatDuration(Math.ceil((task.total_bytes - task.completed_bytes) / task.speed_bytes))
 }
-const base = '/app/com.download.moxyis'
+const base = '/app/com-download-moxyis'
 type ThemeMode = 'light' | 'dark' | 'auto'
 const themeOptions: {id: ThemeMode; label: string; path: string}[] = [
   {id:'light',label:'浅色模式',path:'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0'},

@@ -3,7 +3,7 @@ import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
   plugins: [vue()],
-  base: '/app/com.download.moxyis/',
+  base: '/app/com-download-moxyis/',
   build: {
     outDir: '../internal/app/web',
     emptyOutDir: true,
