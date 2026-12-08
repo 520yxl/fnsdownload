@@ -88,10 +88,13 @@ func NewHandler(cfg Config) (*Handler, error) {
 			return nil, err
 		}
 	}
-	xunleiAdapter := xunleiengine.New(cfg.Xunlei)
-	if err := manager.Register(xunleiAdapter); err != nil {
-		_ = db.Close()
-		return nil, err
+	var xunleiAdapter *xunleiengine.Engine
+	if !cfg.DisableXunlei {
+		xunleiAdapter = xunleiengine.New(cfg.Xunlei)
+		if err := manager.Register(xunleiAdapter); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
 	}
 	h := &Handler{cfg: cfg, mux: http.NewServeMux(), engines: manager, store: db, httpEngine: httpAdapter, xunleiEngine: xunleiAdapter, aria2Engine: aria2Adapter, qbEngine: qbAdapter, amuleEngine: amuleAdapter}
 	if err := h.restoreTasks(); err != nil {
@@ -150,7 +153,7 @@ func (h *Handler) restoreTasks() error {
 				return err
 			}
 		}
-		if task.Engine == "xunlei" {
+		if task.Engine == "xunlei" && h.xunleiEngine != nil {
 			native := task
 			native.ID = nativeTaskID(task)
 			native.NativeID = ""

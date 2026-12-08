@@ -7,8 +7,9 @@ root=pathlib.Path(__file__).resolve().parents[1]
 cache=root/'.cache/qb-build';cache.mkdir(parents=True,exist_ok=True)
 prefix=cache/'prefix';runtime=root/'.cache/qbittorrent-runtime'
 sources=json.loads((root/'scripts/qbittorrent-sources.json').read_text())
-if sys.platform!='linux' or platform.machine()!='x86_64':sys.exit('Native Linux amd64 build host required')
-env=dict(os.environ,CC='gcc-12',CXX='g++-12',CFLAGS='-O2 -march=x86-64 -mtune=generic',CXXFLAGS='-O2 -march=x86-64 -mtune=generic')
+if sys.platform!='linux' or platform.machine() not in ('x86_64','aarch64','arm64'):sys.exit('Native Linux amd64 or ARM64 build host required')
+arch_flags='-march=x86-64 -mtune=generic' if platform.machine()=='x86_64' else '-march=armv8-a -mtune=generic'
+env=dict(os.environ,CC='gcc-12',CXX='g++-12',CFLAGS='-O2 '+arch_flags,CXXFLAGS='-O2 '+arch_flags)
 jobs=str(min(os.cpu_count() or 2,4))
 def run(args,cwd=None):subprocess.run([str(x) for x in args],cwd=cwd,env=env,check=True)
 def download(item):
@@ -80,6 +81,7 @@ for file in files:
   package=line.split(': ',1)[0].split(':')[0];copyright=pathlib.Path('/usr/share/doc')/package/'copyright'
   if copyright.is_file():shutil.copy2(copyright,licenses/(package+'.copyright'))
 (runtime/'SOURCE.json').write_text(json.dumps(sources,indent=2)+'\n')
-(runtime/'BUILD.txt').write_text('qBittorrent 5.2.4; Qt 6.11.3 + official November security fixes; libtorrent 2.0.11; Boost 1.85.0\nNative amd64, x86-64 baseline, Ubuntu 22.04 glibc build host. No system services installed.\nCorresponding upstream sources and exact SHA256 are in SOURCE.json.\n')
+(runtime/'BUILD.txt').write_text('qBittorrent 5.2.4; Qt 6.11.3 + official November security fixes; libtorrent 2.0.11; Boost 1.85.0\nNative '+platform.machine()+', '+arch_flags+'; glibc build host requirement is recorded in ARM build-info. No system services installed.\nCorresponding upstream sources and exact SHA256 are in SOURCE.json.\n')
 run(['strip',runtime/'qbittorrent-nox'])
 print('Private native qBittorrent runtime ready:',runtime)
+

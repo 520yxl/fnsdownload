@@ -1,4 +1,4 @@
-//go:build linux && amd64
+//go:build linux && (amd64 || arm64)
 
 package qbittorrent
 
@@ -201,3 +201,4 @@ func TestManagedIsolationAndTorrentDownload(t *testing.T) {
 		t.Fatal("credential leaked into task")
 	}
 }
+

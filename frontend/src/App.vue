@@ -265,10 +265,12 @@ async function openSettings() {
   try {
     await loadAppSettings()
     settingsDraft.value = {...preferences.value}
+    if (engines.value.some(e=>e.name==='xunlei')) {
     const result = await api('/api/xunlei/settings')
     xunleiOptions.value = result.options
  thunderCredential.value='';thunderAuth.value={configured:!!result.credential_configured,canConfigure:!!result.can_configure,authURL:result.auth_url||'',appID:result.app_id||''}
     sdkSettingsLoaded.value = true
+    }
   } catch (e) { settingsError.value = e instanceof Error ? e.message : '无法加载迅雷设置' }
   try {
     const result=await api('/api/aria2/settings')

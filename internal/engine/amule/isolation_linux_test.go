@@ -1,4 +1,4 @@
-//go:build linux && amd64
+//go:build linux && (amd64 || arm64)
 
 package amule
 
@@ -17,7 +17,7 @@ import (
 func TestOfficialNativeIsolation(t *testing.T) {
 	binary := os.Getenv("AMULE_TEST_BINARY")
 	if binary == "" {
-		t.Skip("official Linux amd64 runtime not supplied")
+		t.Skip("official Linux runtime not supplied")
 	}
 	unrelated := exec.Command("sleep", "90")
 	if err := unrelated.Start(); err != nil {

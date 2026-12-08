@@ -1,4 +1,4 @@
-//go:build linux && amd64
+//go:build linux && (amd64 || arm64)
 
 package qbittorrent
 
@@ -153,3 +153,4 @@ func (e *Engine) stopProcess() error {
 	<-p.done
 	return nil
 }
+
