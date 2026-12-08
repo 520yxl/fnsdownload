@@ -16,7 +16,8 @@ run(['npm','ci','--prefix','frontend','--no-audit','--no-fund']);run(['npm','run
 if work.parent.exists():shutil.rmtree(work.parent)
 work.parent.mkdir()
 subprocess.run(['fnpack','create','com.download.moxyis'],cwd=work.parent,check=True)
-for name in ['cmd','config','i18n','wizard']:shutil.copytree(root/name,work/name,dirs_exist_ok=True)
+for name in ['config','i18n','wizard']:shutil.copytree(root/name,work/name,dirs_exist_ok=True)
+for name in ['main','install_init','install_callback','upgrade_init','upgrade_callback','uninstall_init','uninstall_callback','config_init','config_callback']:shutil.copy2(root/'cmd'/name,work/'cmd'/name)
 for name in ['ICON.PNG','ICON_256.PNG']:shutil.copy2(root/name,work/name)
 s=(root/'manifest').read_text().replace('platform=x86','platform=arm').replace('version=1.0.7','version=1.0.8')
 (work/'manifest').write_text(s)
@@ -45,7 +46,7 @@ for p in (work/'app').rglob('*'):
   versions += [tuple(map(int,m.split(b'.'))) for m in re.findall(rb'GLIBC_([0-9]+\.[0-9]+)',b)]
 minimum='.'.join(map(str,max(versions)))
 for name in ['aria2/aria2c','qbittorrent/qbittorrent-nox']:
- envProbe=dict(os.environ,LD_LIBRARY_PATH=str((server/name).parent/'lib'))
+ envProbe=dict(os.environ,LD_LIBRARY_PATH=str((server/name).parent/'lib'),QT_PLUGIN_PATH=str((server/name).parent/'plugins'))
  run(['qemu-aarch64','-cpu','cortex-a53',server/name,'--version'],env=envProbe)
 # Reject unsupported libc before installation rather than crashing the engines.
 f=work/'cmd/install_init'
@@ -59,7 +60,7 @@ with tarfile.open(out,'r:gz') as t:
  assert 'platform' in t.extractfile('manifest').read().decode()
  payload=t.extractfile('app.tgz').read()
  for m in t:
-  if m.name.startswith('cmd/') and m.isfile():assert m.mode&0o111==0o111
+  if m.name.startswith('cmd/') and m.isfile():assert m.mode&0o111==0o111, 'Non-executable lifecycle entry: '+m.name
 with tarfile.open(fileobj=io.BytesIO(payload),mode='r:gz') as t:
  for n in required:assert t.getmember(n).mode&0o111==0o111
  assert not any(m.name.endswith(('libdk.so','thunder-auth.secret')) for m in t)

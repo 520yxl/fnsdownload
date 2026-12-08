@@ -3,6 +3,7 @@
 import hashlib
 import pathlib
 import re
+import platform
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,7 @@ for license_name in ['GPL-2', 'GPL-3', 'LGPL-2.1', 'LGPL-3']:
 version = subprocess.check_output([binary, '--version'], text=True).splitlines()[0]
 hashes = [hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + str(p.relative_to(target)) for p in sorted(target.rglob('*')) if p.is_file()]
 (target / 'SHA256SUMS').write_text('\n'.join(hashes) + '\n')
-(target / 'SOURCE.txt').write_text(version + '\nBinary and dependency source: Ubuntu 22.04 signed apt repositories.\nCorresponding sources: https://archive.ubuntu.com/ubuntu/pool/universe/a/aria2/ and each dependency copyright file.\nUpstream: https://github.com/aria2/aria2\n')
+(target / 'SOURCE.txt').write_text(version + '\nBinary and dependencies: '+platform.freedesktop_os_release().get('PRETTY_NAME','Linux')+' signed apt repositories ('+platform.machine()+').\nCorresponding sources: Ubuntu source archives and each dependency copyright file.\nUpstream: https://github.com/aria2/aria2\n')
 print(version)
 print('Bundled aria2 privately with', len(files) - 1, 'non-glibc dependencies')
+

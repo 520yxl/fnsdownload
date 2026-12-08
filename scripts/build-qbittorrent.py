@@ -57,19 +57,25 @@ cmake(lt,'libtorrent',['-DBOOST_ROOT='+str(boost),'-DBoost_NO_BOOST_CMAKE=ON','-
 cmake(qb,'qbittorrent',['-DBOOST_ROOT='+str(boost),'-DBoost_NO_BOOST_CMAKE=ON','-DGUI=OFF','-DDBUS=OFF','-DSYSTEMD=OFF','-DSTACKTRACE=OFF','-DTESTING=OFF','-DCMAKE_INSTALL_RPATH=$ORIGIN/lib'])
 runtime.mkdir(exist_ok=True);(runtime/'lib').mkdir(exist_ok=True);binary=prefix/'bin/qbittorrent-nox';shutil.copy2(binary,runtime/'qbittorrent-nox')
 ldenv=dict(env,LD_LIBRARY_PATH=str(prefix/'lib'))
-plugin=prefix/'plugins/sqldrivers/libqsqlite.so'
+runtime_plugins=[p for folder in ['sqldrivers','tls'] for p in (prefix/'plugins'/folder).glob('*.so')]
 out=subprocess.check_output(['ldd',binary],env=ldenv,text=True)
-if plugin.exists():out+='\n'+subprocess.check_output(['ldd',plugin],env=ldenv,text=True)
+for plugin in runtime_plugins:out+='\n'+subprocess.check_output(['ldd',plugin],env=ldenv,text=True)
 if 'not found' in out:sys.exit(out)
 glibc={'libc.so.6','libm.so.6','libpthread.so.0','libdl.so.2','librt.so.1','libresolv.so.2','libutil.so.1'}
 files=[]
 for name,path in re.findall(r'^\s*(\S+) => (/\S+)',out,re.M):
  if name not in glibc:shutil.copy2(path,runtime/'lib'/name);files.append(pathlib.Path(path))
 # SQLite Qt plugin is a runtime dependency, not visible through ldd.
-plugins=runtime/'plugins/sqldrivers';plugins.mkdir(parents=True,exist_ok=True)
-plugin=prefix/'plugins/sqldrivers/libqsqlite.so'
-if plugin.exists():shutil.copy2(plugin,plugins/plugin.name)
+for plugin in runtime_plugins:
+ dest=runtime/'plugins'/plugin.parent.name;dest.mkdir(parents=True,exist_ok=True);shutil.copy2(plugin,dest/plugin.name)
 (runtime/'qt.conf').write_text('[Paths]\nPrefix=.\nPlugins=plugins\n')
+probe=cache/'tls-probe';probe.mkdir(exist_ok=True)
+(probe/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.22)\nproject(TLSProbe LANGUAGES CXX)\nfind_package(Qt6 REQUIRED COMPONENTS Core Network)\nadd_executable(tls-probe main.cpp)\ntarget_link_libraries(tls-probe PRIVATE Qt6::Core Qt6::Network)\n')
+(probe/'main.cpp').write_text('#include <QCoreApplication>\n#include <QSslSocket>\n#include <QStringList>\n#include <cstdio>\nint main(int argc,char**argv){QCoreApplication app(argc,argv);QCoreApplication::setLibraryPaths({qEnvironmentVariable("QT_PLUGIN_PATH")});if(!QSslSocket::supportsSsl())return 1;std::puts("Private Qt TLS backend available");return 0;}\n')
+run(['cmake','-S',probe,'-B',probe/'build','-G','Ninja','-DCMAKE_PREFIX_PATH='+str(prefix)])
+run(['cmake','--build',probe/'build','--parallel',jobs])
+probe_env=dict(env,LD_LIBRARY_PATH=str(runtime/'lib'),QT_PLUGIN_PATH=str(runtime/'plugins'))
+subprocess.run([str(probe/'build/tls-probe')],env=probe_env,check=True)
 licenses=runtime/'licenses';licenses.mkdir(exist_ok=True)
 for source,label in [(qt,'qtbase'),(tools,'qttools'),(lt,'libtorrent'),(qb,'qbittorrent'),(boost,'boost')]:
  for pattern in ['COPYING*','LICENSE*','LICENSES/*']:
