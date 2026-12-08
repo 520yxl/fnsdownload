@@ -19,4 +19,5 @@ HMAC-SHA256 使用 Product Secret，签名为小写十六进制。GET body 为�
 3. 校验 token 与 expires_at，不记录 JWT。
 4. 调用 SDK login(token)。
 
-授权中心地址与产品 Secret 由 NAS 管理员首次设置。Secret 不得写入源码、镜像层、Compose 或 CI。
+商店包内置 App ID、授权地址和产品级凭据，用户无需首次配置。Product Secret 不得写入源码或构建日志；仅在本地签名前注入安装包。迅雷官方 API Key 仅在授权服务端保存。商店打包必须验证凭据存在及服务账号读取权限。
+

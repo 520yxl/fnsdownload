@@ -82,7 +82,7 @@ func (e *Engine) authenticate(ctx context.Context) error {
 		}
 		secret, err := readProductSecret(e.cfg.SecretFile, e.cfg.BundledSecretFile)
 		if err != nil {
-			return errors.New("请配置 Thunder_auth 产品 Secret 文件后重启应用")
+			return errors.New("迅雷应用凭据缺失或不可读，请更新完整安装包或由管理员检查授权配置")
 		}
 		secret = []byte(strings.TrimSpace(string(secret)))
 		if len(secret) < 32 {
@@ -418,3 +418,4 @@ func readProductSecret(primary, bundled string) ([]byte, error) {
 	}
 	return secret, err
 }
+

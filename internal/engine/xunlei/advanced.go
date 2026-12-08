@@ -59,23 +59,31 @@ func (e *Engine) Configure(ctx context.Context, o xunlei.Options) error {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if err := e.ready(ctx); err != nil {
-		return err
+	if e.closed {
+		return errors.New("迅雷引擎已关闭")
+	}
+	if err := os.MkdirAll(e.cfg.StateDir, 0700); err != nil {
+		return errors.New("无法保存迅雷设置")
 	}
 	advanced, ok := e.sdk.(xunlei.Advanced)
-	if !ok {
+	if e.initialized && !ok {
 		return engine.ErrUnsupported
 	}
 	previous := e.options
 	rollback := func() {
+		if !e.initialized {
+			return
+		}
 		if err := advanced.Configure(previous); err != nil {
 			e.lastError = fmt.Errorf("恢复迅雷设置失败: %w", err)
 			e.retryAfter = time.Now().Add(30 * time.Second)
 		}
 	}
-	if err := advanced.Configure(o); err != nil {
-		rollback()
-		return err
+	if e.initialized {
+		if err := advanced.Configure(o); err != nil {
+			rollback()
+			return err
+		}
 	}
 	data, _ := json.MarshalIndent(o, "", "  ")
 	f, err := os.CreateTemp(e.cfg.StateDir, ".settings-*")
@@ -265,3 +273,4 @@ func (e *Engine) Recover(ctx context.Context, authorize func(string) error) ([]e
 	}
 	return result, nil
 }
+

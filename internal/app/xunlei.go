@@ -38,6 +38,35 @@ func (h *Handler) authorizedDirectory(r *http.Request, path string) (string, err
 	return h.safeDownloadDir(path)
 }
 func (h *Handler) xunleiRoutes() {
+	h.mux.HandleFunc("PUT /api/xunlei/credential", func(w http.ResponseWriter, r *http.Request) {
+		if !requireGatewayUser(w, r) {
+			return
+		}
+		if r.Header.Get("X-Trim-Isadmin") != "true" {
+			writeError(w, 403, "仅 NAS 管理员可配置迅雷授权")
+			return
+		}
+		e, err := h.getXunleiEngine()
+		if err != nil {
+			writeError(w, 503, err.Error())
+			return
+		}
+		var v struct {
+			Secret string `json:"secret"`
+		}
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+		d.DisallowUnknownFields()
+		if d.Decode(&v) != nil {
+			writeError(w, 400, "无效的授权配置")
+			return
+		}
+		restart, err := e.SaveProductSecret(v.Secret)
+		if err != nil {
+			writeError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"configured": true, "restart_required": restart})
+	})
 	h.mux.HandleFunc("GET /api/xunlei/settings", func(w http.ResponseWriter, r *http.Request) {
 		if !requireGatewayUser(w, r) {
 			return
@@ -48,7 +77,8 @@ func (h *Handler) xunleiRoutes() {
 			return
 		}
 		version, _ := xunlei.RuntimeVersion()
-		writeJSON(w, 200, map[string]any{"options": e.Options(), "sdk_version": version, "built": xunlei.Built()})
+		configured, authURL, appID := e.CredentialStatus()
+		writeJSON(w, 200, map[string]any{"options": e.Options(), "sdk_version": version, "built": xunlei.Built(), "credential_configured": configured, "can_configure": r.Header.Get("X-Trim-Isadmin") == "true", "auth_url": authURL, "app_id": appID, "product_id": "fnsdownload"})
 	})
 	h.mux.HandleFunc("PUT /api/xunlei/settings", func(w http.ResponseWriter, r *http.Request) {
 		if !requireGatewayUser(w, r) {
@@ -162,3 +192,4 @@ func (h *Handler) xunleiRoutes() {
 		writeJSON(w, 200, map[string]any{"recovered": len(tasks)})
 	})
 }
+

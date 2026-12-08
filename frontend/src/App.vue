@@ -127,6 +127,15 @@ type Aria2Options = {split:number;connections:number;min_split_mb:number;downloa
 const aria2Options=ref<Aria2Options>({split:8,connections:8,min_split_mb:10,download_kb:0,connect_timeout:30,timeout:60,max_tries:3,retry_wait:5})
 const aria2SettingsLoaded=ref(false)
 const aria2SettingsError=ref('')
+const thunderCredential=ref('')
+const thunderAuth=ref({configured:false,canConfigure:false,authURL:'',appID:''})
+const savingCredential=ref(false)
+async function saveThunderCredential(){
+ if(savingCredential.value)return
+ savingCredential.value=true;settingsError.value=''
+ try{const v=await api('/api/xunlei/credential',{method:'PUT',body:JSON.stringify({secret:thunderCredential.value})});thunderCredential.value='';thunderAuth.value.configured=true;notify(v.restart_required?'授权配置已保存，请重启应用使新凭据生效':'授权配置已保存，迅雷可重新尝试连接')}
+ catch(e){settingsError.value=e instanceof Error?e.message:'无法保存授权配置'}finally{savingCredential.value=false}
+}
 const sdkSettingsLoaded = ref(false)
 const savingSettings = ref(false)
 const recovering = ref(false)
@@ -258,6 +267,7 @@ async function openSettings() {
     settingsDraft.value = {...preferences.value}
     const result = await api('/api/xunlei/settings')
     xunleiOptions.value = result.options
+ thunderCredential.value='';thunderAuth.value={configured:!!result.credential_configured,canConfigure:!!result.can_configure,authURL:result.auth_url||'',appID:result.app_id||''}
     sdkSettingsLoaded.value = true
   } catch (e) { settingsError.value = e instanceof Error ? e.message : '无法加载迅雷设置' }
   try {
@@ -283,10 +293,19 @@ async function saveSettings() {
     settingsDraft.value = {...preferences.value}
     generalSaved = true
     scheduleRefresh()
-    if (sdkSettingsLoaded.value) await api('/api/xunlei/settings', {method:'PUT',body:JSON.stringify(xunleiOptions.value)})
-    if(amuleSettingsLoaded.value) await api('/api/amule/settings',{method:'PUT',body:JSON.stringify(amuleOptions.value)})
-    if(qbSettingsLoaded.value) await api('/api/qbittorrent/settings',{method:'PUT',body:JSON.stringify(qbOptions.value)})
-    if (aria2SettingsLoaded.value) await api('/api/aria2/settings',{method:'PUT',body:JSON.stringify(aria2Options.value)})
+    const failures:string[]=[]
+    const changes:[boolean,string,string,unknown][]=[
+      [sdkSettingsLoaded.value,'迅雷','/api/xunlei/settings',xunleiOptions.value],
+      [amuleSettingsLoaded.value,'ED2K','/api/amule/settings',amuleOptions.value],
+      [qbSettingsLoaded.value,'qBittorrent','/api/qbittorrent/settings',qbOptions.value],
+      [aria2SettingsLoaded.value,'aria2','/api/aria2/settings',aria2Options.value],
+    ]
+    for(const [loaded,name,path,options] of changes){
+      if(!loaded)continue
+      try{await api(path,{method:'PUT',body:JSON.stringify(options)})}
+      catch(e){failures.push(name+'：'+(e instanceof Error?e.message:'保存失败'))}
+    }
+    if(failures.length){settingsError.value='通用设置及其他引擎设置已保存；以下引擎保存失败：'+failures.join('；');return}
     notify('下载器设置已保存')
   } catch (e) { settingsError.value = (generalSaved ? '默认目录和通用设置已保存；引擎设置保存失败：' : '') + (e instanceof Error ? e.message : '无法保存设置') }
   finally { savingSettings.value = false }
@@ -647,6 +666,18 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
         <p v-else-if="aria2SettingsError" class="error-box form-message" role="alert">{{ aria2SettingsError }}</p>
         <fieldset v-if="sdkSettingsLoaded" class="sdk-settings" :disabled="savingSettings || recovering">
           <legend>迅雷引擎</legend>
+          <small>授权配置：{{ thunderAuth.configured ? '已配置产品凭据' : '未配置，暂不可使用迅雷下载；不影响其他引擎和参数保存' }}</small>
+          <details style="grid-column:1/-1">
+            <summary>迅雷授权配置</summary>
+            <p>授权中心：{{ thunderAuth.authURL }} · 产品 ID：fnsdownload</p>
+            <p>迅雷 App ID：{{ thunderAuth.appID }}</p>
+            <template v-if="thunderAuth.canConfigure">
+              <label><span>Thunder_auth 产品 Secret</span><input v-model="thunderCredential" type="password" autocomplete="new-password" placeholder="输入产品凭据，保存后不回显" maxlength="4096" /></label>
+              <small>填写授权中心为本应用分配的产品凭据，不是迅雷官方 API Key。凭据保存在 NAS 应用配置中。</small>
+              <button type="button" class="secondary-button" @click="saveThunderCredential" :disabled="savingCredential || !thunderCredential.trim()">{{savingCredential?'正在保存…':'保存授权配置'}}</button>
+            </template>
+            <p v-else>请使用 NAS 管理员账号配置产品凭据。</p>
+          </details>
           <label><span>最大同时下载任务数</span><input v-model.number="xunleiOptions.concurrent" type="number" min="1" max="100" required /></label>
           <label><span>下载限速（KB/s，0 不限速）</span><input v-model.number="xunleiOptions.download_kb" type="number" min="0" max="4294967295" required /></label>
           <label><span>上传限速（KB/s，0 不限速）</span><input v-model.number="xunleiOptions.upload_kb" type="number" min="0" max="4294967295" required /></label>
