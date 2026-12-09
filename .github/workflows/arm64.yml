@@ -7,7 +7,7 @@ on:
     branches: [develop, main]
 jobs:
   package-arm64:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-22.04-arm
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +28,7 @@ jobs:
           path: |
             .cache/qb-build
             .cache/qbittorrent-runtime
-          key: native-qb-arm64-v1-${{ hashFiles('scripts/qbittorrent-sources.json', 'scripts/build-qbittorrent.py') }}
+          key: native-qb-arm64-glibc235-v2-${{ hashFiles('scripts/qbittorrent-sources.json', 'scripts/build-qbittorrent.py') }}
       - name: Install official fnpack
         run: |
           curl -fL --retry 3 https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64 -o "$RUNNER_TEMP/fnpack-amd64"
@@ -46,7 +46,7 @@ jobs:
           path: |
             .cache/qb-build
             .cache/qbittorrent-runtime
-          key: native-qb-arm64-v1-${{ hashFiles('scripts/qbittorrent-sources.json', 'scripts/build-qbittorrent.py') }}
+          key: native-qb-arm64-glibc235-v2-${{ hashFiles('scripts/qbittorrent-sources.json', 'scripts/build-qbittorrent.py') }}
       - name: Build and validate native ARM64 package
         env:
           QB_RUNTIME_CACHE_VERIFIED: 'true'
@@ -57,4 +57,3 @@ jobs:
           retention-days: 3
           path: dist/arm64/*
           if-no-files-found: error
-
