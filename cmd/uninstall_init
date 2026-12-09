@@ -1,3 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
+fail() {
+  printf '%s\n' "$1" >&2
+  if [[ -n "${TRIM_TEMP_LOGFILE:-}" ]]; then printf '%s\n' "$1" >"$TRIM_TEMP_LOGFILE"; fi
+  exit 1
+}
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+"$SCRIPT_DIR/main" stop || fail "无法停止应用，未清理数据。"
+case "${wizard_keep_data:-true}" in
+  true) exit 0 ;;
+  false)
+    : "${TRIM_APPDEST:?TRIM_APPDEST is required}"
+    export LD_LIBRARY_PATH="$TRIM_APPDEST/server/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    "$TRIM_APPDEST/server/fnsdownload-amd64" --uninstall-cleanup || fail "应用数据清理未完成；为保护下载文件已停止，请检查卸载日志。"
+    ;;
+  *) fail "无效的卸载选项，未清理数据。" ;;
+esac
 exit 0
+
