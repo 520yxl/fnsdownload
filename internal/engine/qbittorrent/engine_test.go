@@ -233,3 +233,72 @@ func TestParkResumeFlagsWithoutChangingPayload(t *testing.T) {
 	}
 }
 
+func TestMissingMagnetResumesInOriginalDirectory(t *testing.T) {
+	ctx := context.Background()
+	hash := strings.Repeat("ab", 20)
+	for _, mismatched := range []bool{false, true} {
+		t.Run(fmt.Sprint(mismatched), func(t *testing.T) {
+			dir := t.TempDir()
+			existing := filepath.Join(dir, "partial.bin")
+			if err := os.WriteFile(existing, []byte("partial data"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			adds, starts, queries := 0, 0, 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/add"):
+					adds++
+					if err := r.ParseMultipartForm(8 << 20); err != nil {
+						t.Error(err)
+					}
+					if r.FormValue("savepath") != dir || r.FormValue("stopped") != "true" || r.FormValue("urls") != "magnet:?xt=urn:btih:"+hash {
+						t.Error("recovery changed source, directory or pause state")
+					}
+					fmt.Fprint(w, "Ok.")
+				case strings.HasSuffix(r.URL.Path, "/info"):
+					queries++
+					// Include asynchronous import: the first probe after add is empty.
+					if adds == 0 || queries == 2 {
+						fmt.Fprint(w, "[]")
+						return
+					}
+					path := dir
+					if mismatched {
+						path = filepath.Join(dir, "foreign")
+					}
+					_ = json.NewEncoder(w).Encode([]map[string]any{{"hash": hash, "state": "stoppedDL", "save_path": path}})
+				case strings.HasSuffix(r.URL.Path, "/start"):
+					starts++
+				default:
+					t.Error("unexpected API mutation", r.URL.Path)
+				}
+			}))
+			defer server.Close()
+			e := NewManaged(Config{StateDir: t.TempDir()})
+			e.endpoint = server.URL
+			e.process = &managedProcess{done: make(chan struct{})}
+			task := engine.Task{ID: "qb-" + hash, Engine: "qbittorrent", Source: "magnet:?xt=urn:btih:" + hash, Directory: dir, Status: engine.StatusFailed, Error: missingTaskMessage}
+			e.RestoreTask(task)
+			err := e.Resume(ctx, task.ID)
+			if mismatched {
+				if err == nil || starts != 0 {
+					t.Fatal("foreign task resumed", err, starts)
+				}
+			} else if err != nil || adds != 1 || starts != 1 || len(e.tasks) != 1 || e.tasks[task.ID].Error != "" {
+				t.Fatal(err, adds, starts, e.tasks)
+			}
+			b, err := os.ReadFile(existing)
+			if err != nil || string(b) != "partial data" {
+				t.Fatal("partial file altered", err)
+			}
+		})
+	}
+}
+func TestMissingMagnetCannotReimportDifferentSource(t *testing.T) {
+	hash := strings.Repeat("ab", 20)
+	e := NewManaged(Config{StateDir: t.TempDir()})
+	task := engine.Task{ID: "qb-" + hash, Source: "magnet:?xt=urn:btih:" + strings.Repeat("cd", 20), Directory: t.TempDir()}
+	if err := e.restoreMagnet(context.Background(), task); err == nil {
+		t.Fatal("mismatched source accepted")
+	}
+}

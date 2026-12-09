@@ -204,6 +204,11 @@ func (e *Engine) startProcess(c context.Context) error {
 				}
 				for _, t := range page.Downloads {
 					if err = e.request(c, "PATCH", "downloads/"+t.Hash, map[string]string{"action": "pause"}, nil); err != nil {
+						if completionRace(err) {
+							if _, ok := e.completedDownload(c, t.Hash); ok {
+								continue
+							}
+						}
 						return err
 					}
 				}
@@ -243,4 +248,3 @@ func (e *Engine) stopProcess() error {
 	}
 	return nil
 }
-

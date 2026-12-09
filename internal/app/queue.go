@@ -94,7 +94,7 @@ func (h *Handler) dispatchQueue(ctx context.Context) {
 			continue
 		}
 		live := task.Status == engine.StatusRunning || task.Status == engine.StatusQueued
-		if live || (settings.AutoRetry > 0 && task.Status == engine.StatusFailed && !h.retryBlocked[task.ID]) {
+		if live || ((settings.AutoRetry > 0 || task.AutoEngine) && task.Status == engine.StatusFailed && !h.retryBlocked[task.ID]) {
 			if updated, getErr := e.Get(ctx, task.ID); getErr == nil {
 				task = updated
 			}

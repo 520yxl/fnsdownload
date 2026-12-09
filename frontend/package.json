@@ -1,7 +1,7 @@
 {
   "name": "ark-download-ui",
   "private": true,
-  "version": "1.0.7",
+  "version": "1.0.10",
   "type": "module",
   "scripts": {
     "build": "vite build"
@@ -16,4 +16,3 @@
     "vite": "^6.0.7"
   }
 }
-

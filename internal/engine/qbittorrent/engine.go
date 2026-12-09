@@ -19,6 +19,8 @@ import (
 	"time"
 )
 
+const missingMagnetMessage = "磁力任务记录未载入，点击继续可使用原链接恢复"
+
 const missingTaskMessage = "qBittorrent 中的任务记录不存在，请重新导入种子"
 
 type Config struct{ Binary, StateDir string }
@@ -317,10 +319,72 @@ func (e *Engine) Start(c context.Context, id string) error {
 	if e.tasks[id].Status == engine.StatusCompleted {
 		return nil
 	}
-	if e.tasks[id].Status == engine.StatusFailed && e.tasks[id].Error == missingTaskMessage {
-		return errors.New(e.tasks[id].Error)
+	if e.tasks[id].Status == engine.StatusFailed && (e.tasks[id].Error == missingTaskMessage || e.tasks[id].Error == missingMagnetMessage) {
+		if err := e.restoreMagnet(c, e.tasks[id]); err != nil {
+			return err
+		}
 	}
 	return e.action(c, id, "start")
+}
+
+// A magnet awaiting metadata may have no durable torrent backup after restart.
+// Re-import only a validated source belonging to this task, into its exact old
+// directory, stopped first. Never create a second app task or delete its files.
+func (e *Engine) restoreMagnet(c context.Context, t engine.Task) error {
+	hash, err := ownedHash(t.ID)
+	if err != nil {
+		return err
+	}
+	sourceHash, err := MagnetHash(t.Source)
+	if err != nil || sourceHash != hash {
+		return errors.New(missingTaskMessage)
+	}
+	if !filepath.IsAbs(t.Directory) {
+		return errors.New("任务保存目录无效，请重新选择目录")
+	}
+	info, err := os.Stat(t.Directory)
+	if err != nil || !info.IsDir() {
+		return errors.New("原下载目录不可访问，请检查存储卷和目录权限后重试")
+	}
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	for key, value := range map[string]string{"urls": t.Source, "savepath": t.Directory, "stopped": "true", "autoTMM": "false", "ratioLimit": "0", "seedingTimeLimit": "0", "contentLayout": "Original"} {
+		if err := w.WriteField(key, value); err != nil {
+			return err
+		}
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	if err := e.request(c, "torrents/add", w.FormDataContentType(), &body, nil); err != nil {
+		return err
+	}
+	deadline := time.NewTimer(4 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var rows []torrent
+		if err := e.form(c, "torrents/info", url.Values{"hashes": {hash}}, &rows); err != nil {
+			return err
+		} else if len(rows) > 0 {
+			if "qb-"+strings.ToLower(rows[0].Hash) != t.ID || filepath.Clean(rows[0].SavePath) != filepath.Clean(t.Directory) {
+				return errors.New("qBittorrent 任务归属校验失败")
+			}
+			t.Status = engine.StatusPaused
+			t.Error = ""
+			t.SpeedBytes = 0
+			e.tasks[t.ID] = t
+			return nil
+		}
+		select {
+		case <-c.Done():
+			return c.Err()
+		case <-deadline.C:
+			return errors.New("磁力任务仍在载入，请稍后点击继续重试")
+		case <-tick.C:
+		}
+	}
 }
 func (e *Engine) Resume(c context.Context, id string) error { return e.Start(c, id) }
 func (e *Engine) Pause(c context.Context, id string) error {
@@ -392,6 +456,9 @@ func (e *Engine) get(c context.Context, id string) (engine.Task, error) {
 		t.Status = engine.StatusFailed
 		t.SpeedBytes = 0
 		t.Error = missingTaskMessage
+		if hash, err := MagnetHash(t.Source); err == nil && "qb-"+hash == id {
+			t.Error = missingMagnetMessage
+		}
 		e.tasks[id] = t
 		return t, nil
 	}
@@ -464,4 +531,3 @@ func (e *Engine) Close() error {
 	}
 	return nil
 }
-

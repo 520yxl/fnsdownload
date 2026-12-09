@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/520yxl/fnsdownload/internal/engine"
@@ -88,7 +89,7 @@ func (h *Handler) shouldFallback(task engine.Task, now time.Time) bool {
 	}
 	if task.Status == engine.StatusFailed {
 		delete(h.progressWatch, task.ID)
-		return transientDownloadFailure(task)
+		return fallbackDownloadFailure(task)
 	}
 	if task.Status != engine.StatusRunning {
 		delete(h.progressWatch, task.ID)
@@ -103,6 +104,41 @@ func (h *Handler) shouldFallback(task engine.Task, now time.Time) bool {
 		return false
 	}
 	return now.Sub(previous.Since) >= stalledDownloadTimeout
+}
+
+// Changing an engine can resolve protocol/client compatibility failures even
+// when repeating the identical request in the same engine is not useful.
+func fallbackDownloadFailure(task engine.Task) bool {
+	if transientDownloadFailure(task) {
+		return true
+	}
+	if task.Status != engine.StatusFailed {
+		return false
+	}
+	if task.Engine == "http" {
+		var code int
+		if _, err := fmt.Sscanf(task.Error, "HTTP status %d", &code); err == nil {
+			switch code {
+			case 403, 405, 406, 416, 501, 505:
+				return true
+			}
+			return false
+		}
+		message := strings.ToLower(task.Error)
+		for _, word := range []string{"certificate", "x509", "permission", "denied", "no space", "read-only", "disk", "authorization", "token", "secret"} {
+			if strings.Contains(message, word) {
+				return false
+			}
+		}
+		for _, word := range []string{"eof", "connection closed", "connection aborted", "broken pipe", "http2:", "http/2", "protocol error", "unsupported transfer encoding", "tls handshake timeout"} {
+			if strings.Contains(message, word) {
+				return true
+			}
+		}
+	}
+	// An unavailable private RPC transport is an engine failure, not a failure
+	// of the original HTTP download URL. The replacement never uses that RPC.
+	return task.Engine == "aria2" && strings.HasPrefix(task.Error, "aria2 RPC HTTP ")
 }
 
 // Each engine is attempted once. A fresh private directory prevents mixing
@@ -189,4 +225,3 @@ func (h *Handler) fallbackTask(ctx context.Context, task engine.Task) (engine.Ta
 	}
 	return task, false
 }
-

@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -314,3 +316,105 @@ func TestAutomaticFallbackCompletesRealHTTPDownload(t *testing.T) {
 	}
 }
 
+func TestFallbackProtocolFailuresDifferFromSameEngineRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name, message string
+		want          bool
+	}{
+		{"http", "HTTP status 403 Forbidden", true},
+		{"http", "HTTP status 416 Requested Range Not Satisfiable", true},
+		{"http", "EOF", true},
+		{"http", "read: connection closed", true},
+		{"http", "stream error: HTTP/2 PROTOCOL_ERROR", true},
+		{"aria2", "aria2 RPC HTTP 400", true},
+		{"http", "HTTP status 401 Unauthorized", false},
+		{"http", "HTTP status 404 Not Found", false},
+		{"http", "HTTP status 410 Gone", false},
+		{"http", "x509: certificate signed by unknown authority", false},
+		{"http", "write: no space left on device", false},
+		{"http", "open file: permission denied", false},
+		{"http", "open file: read-only file system", false},
+	} {
+		task := engine.Task{Engine: tc.name, Status: engine.StatusFailed, Error: tc.message}
+		if got := fallbackDownloadFailure(task); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.message, got, tc.want)
+		}
+	}
+}
+func TestHTTPFailureSwitchesInBackgroundWithRetriesDisabled(t *testing.T) {
+	for _, withoutXunlei := range []bool{false, true} {
+		t.Run(fmt.Sprint(withoutXunlei), func(t *testing.T) {
+			ctx := context.Background()
+			h, x, a, direct, task := fallbackFixture(t)
+			task.Engine = "http"
+			task.Error = "HTTP status 403 Forbidden"
+			task.TriedEngines = []string{"http"}
+			delete(x.tasks, task.ID)
+			direct.tasks[task.ID] = task
+			if withoutXunlei {
+				m := engine.NewManager()
+				m.Register(a)
+				m.Register(direct)
+				h.engines = m
+			}
+			if err := h.store.Upsert(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			settings, err := h.readSettings()
+			if err != nil || settings.AutoRetry != 0 {
+				t.Fatal("fixture must disable retries", err)
+			}
+			partial := filepath.Join(task.Directory, "keep.part")
+			os.WriteFile(partial, []byte("original"), 0600)
+			h.dispatchQueue(ctx)
+			saved, err := h.store.Get(ctx, task.ID)
+			want := "xunlei"
+			if withoutXunlei {
+				want = "aria2"
+			}
+			if err != nil || saved.Engine != want || saved.ID != task.ID {
+				t.Fatal(saved, err)
+			}
+			records, _ := h.store.List(ctx)
+			if len(records) != 1 {
+				t.Fatal("duplicated task", records)
+			}
+			if b, err := os.ReadFile(partial); err != nil || string(b) != "original" {
+				t.Fatal("partial file changed", err)
+			}
+		})
+	}
+}
+
+func TestCreateFallbackPreferenceKeepsChosenEngine(t *testing.T) {
+	for _, tc := range []struct {
+		name, extra string
+		want        bool
+	}{
+		{"manual-default", "", true},
+		{"manual-enabled", `,"fallback_enabled":true`, true},
+		{"manual-disabled", `,"fallback_enabled":false`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _, _, _, _ := fallbackFixture(t)
+			r := httptest.NewRequest("POST", "/api/tasks", strings.NewReader(`{"engine":"http","url":"https://example.com/another.zip"`+tc.extra+`}`))
+			r.Header.Set("X-Trim-Userid", "1000")
+			w := httptest.NewRecorder()
+			h.createTask(w, r)
+			if w.Code != 202 {
+				t.Fatal(w.Code, w.Body.String())
+			}
+			var task engine.Task
+			if err := json.Unmarshal(w.Body.Bytes(), &task); err != nil {
+				t.Fatal(err)
+			}
+			if task.Engine != "http" || task.AutoEngine != tc.want {
+				t.Fatal("preferred engine or fallback preference lost", task)
+			}
+			saved, err := h.store.Get(context.Background(), task.ID)
+			if err != nil || saved.AutoEngine != tc.want {
+				t.Fatal("fallback preference not persisted", saved, err)
+			}
+		})
+	}
+}

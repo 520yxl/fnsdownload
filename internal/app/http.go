@@ -334,14 +334,15 @@ func (h *Handler) createTask(w http.ResponseWriter, r *http.Request) {
 	defer h.queueMu.Unlock()
 	r.Body = http.MaxBytesReader(w, r.Body, 12<<20)
 	var input struct {
-		Torrent        []byte            `json:"torrent,omitempty"`
-		TorrentPath    string            `json:"torrent_path,omitempty"`
-		AllowDuplicate bool              `json:"allow_duplicate"`
-		Engine         string            `json:"engine"`
-		URL            string            `json:"url"`
-		Directory      string            `json:"directory"`
-		Name           string            `json:"name"`
-		Headers        map[string]string `json:"headers"`
+		Torrent         []byte            `json:"torrent,omitempty"`
+		TorrentPath     string            `json:"torrent_path,omitempty"`
+		AllowDuplicate  bool              `json:"allow_duplicate"`
+		FallbackEnabled *bool             `json:"fallback_enabled"`
+		Engine          string            `json:"engine"`
+		URL             string            `json:"url"`
+		Directory       string            `json:"directory"`
+		Name            string            `json:"name"`
+		Headers         map[string]string `json:"headers"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 		writeError(w, 400, "invalid JSON body")
@@ -450,7 +451,7 @@ func (h *Handler) createTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, err.Error())
 		return
 	}
-	task.AutoEngine = automatic && !bt && !ed2k
+	task.AutoEngine = (input.FallbackEnabled == nil || *input.FallbackEnabled) && !bt && !ed2k && len(input.Headers) == 0
 	task.HeadersRequired = len(input.Headers) > 0
 	task.TriedEngines = []string{task.Engine}
 	task.FallbackRoot = dir
@@ -652,4 +653,3 @@ func canonicalDownloadURL(raw string) string {
 	}
 	return u.String()
 }
-

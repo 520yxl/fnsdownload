@@ -1,5 +1,5 @@
 appname=com.download.moxyis
-version=1.0.7
+version=1.0.10
 display_name=方舟下载器
 desc=Go 多引擎下载器，支持 SQLite 任务持久化与断点续传
 maintainer=MoxYi
@@ -10,4 +10,3 @@ desktop_applaunchname=com.download.moxyis.main
 ctl_stop=true
 checkport=false
 micro_app=true
-

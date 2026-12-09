@@ -57,6 +57,7 @@ const connected = ref(false)
 const search = ref('')
 const url = ref('')
 const selectedEngine = ref('auto')
+const fallbackEnabled = ref(true)
 const torrentFile = ref<File | null>(null)
 const torrentPath = ref('')
 const pickingTorrent = ref(false)
@@ -107,10 +108,27 @@ async function addAmuleNode(kad=false){
 }
 
 async function checkAmuleNetwork(bootstrap=false){if(amuleBusy.value)return;amuleBusy.value=true;try{if(bootstrap){await api('/api/amule/bootstrap',{method:'POST'});notify('已请求更新 ED2K 服务器和 Kad 节点')}const v=await api('/api/amule/network');const state=(s:string)=>({connected:'已连接',connecting:'连接中',disconnected:'未连接',firewalled:'连接受限'}[s]||s||'未知');amuleNetwork.value=`ED2K：${state(v.ed2k?.state)}${v.ed2k?.state==='connected'?(v.ed2k.high_id?'（High ID）':'（Low ID）'):''}\nKad：${state(v.kad?.state)}\n下载：${formatBytes(v.speeds?.download_speed_bytes_per_second||0)}/s；上传：${formatBytes(v.speeds?.upload_speed_bytes_per_second||0)}/s`+(v.bootstrap_error?'\n'+v.bootstrap_error:'')}catch(e){amuleSettingsError.value=e instanceof Error?e.message:'无法读取 ED2K 网络状态'}finally{amuleBusy.value=false}}
-const engineChoices = [{name:'amule',label:'aMule（ED2K / 电驴）'},{name:'qbittorrent',label:'qBittorrent（BT / 磁力）'},{name:'xunlei',label:'迅雷'}, {name:'aria2',label:'aria2'}, {name:'http',label:'HTTP / HTTPS'}]
+const engineDefinitions = [{name:'amule',label:'aMule（ED2K / 电驴）'},{name:'qbittorrent',label:'qBittorrent（BT / 磁力）'},{name:'xunlei',label:'迅雷'}, {name:'aria2',label:'aria2'}, {name:'http',label:'HTTP / HTTPS'}]
 const canCreate=computed(()=>{
  const names=hasTorrent.value?['qbittorrent']:url.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean).map(v=>v.toLowerCase().startsWith('ed2k:')?'amule':v.toLowerCase().startsWith('magnet:')?'qbittorrent':'http')
  return names.length>0&&names.every(kind=>{const choices=selectedEngine.value==='auto'?(kind==='qbittorrent'?['qbittorrent']:kind==='amule'?['amule']:['xunlei','aria2','http']):[selectedEngine.value];return choices.some(name=>(kind==='qbittorrent')===(name==='qbittorrent')&&(kind==='amule')===(name==='amule')&&engines.value.some(e=>e.name===name&&e.ready))})
+})
+const sourceKinds = computed(() => {
+ if (hasTorrent.value) return ['torrent']
+ return url.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean).map(value=>{
+  if(value.toLowerCase().startsWith('ed2k:')) return 'ed2k'
+  try { const scheme=new URL(value).protocol.toLowerCase(); return scheme==='http:'||scheme==='https:'?'http':scheme==='magnet:'?'magnet':scheme==='ed2k:'?'ed2k':'unsupported' } catch { return 'unsupported' }
+ })
+})
+const engineChoices = computed(() => engineDefinitions.map(choice=>{
+ const supported=choice.name==='qbittorrent'?['magnet','torrent']:choice.name==='amule'?['ed2k']:['http']
+ const incompatible=sourceKinds.value.some(kind=>!supported.includes(kind))
+ const mixed=new Set(sourceKinds.value).size>1
+ const reason=incompatible?(mixed?'不支持全部链接，请使用自动选择':sourceKinds.value.includes('unsupported')?'链接格式暂不支持':`仅支持${choice.name==='qbittorrent'?'磁力链接和种子文件':choice.name==='amule'?'ED2K 链接':' HTTP / HTTPS 链接'}`):!engines.value.some(e=>e.name===choice.name&&e.ready)?'当前不可用':''
+ return {...choice,disabled:!!reason,reason}
+}))
+watch([url,hasTorrent],()=>{
+ if(selectedEngine.value!=='auto'&&engineChoices.value.find(choice=>choice.name===selectedEngine.value)?.disabled) selectedEngine.value='auto'
 })
 const supportsHeaders = computed(() => (selectedEngine.value === 'auto' || selectedEngine.value === 'xunlei') && engines.value.some(e => e.name === 'xunlei' && e.ready))
 // Empty means inherit the server's current default; explicit picks only affect this task.
@@ -234,6 +252,7 @@ async function openCreate() {
   if (loadingCreateSettings.value) return
   createAdvanced.value = false
   selectedEngine.value = 'auto'
+  fallbackEnabled.value = true
   clearTorrent()
   directoryError.value = ''
   createError.value = ''
@@ -425,7 +444,7 @@ function canonicalURL(value: string) {
 }
 async function addTask(duplicates: 'ask' | 'skip' | 'allow' = 'ask') {
   if (submitting.value || loadingCreateSettings.value || (!url.value.trim() && !hasTorrent.value)) return
-  if (selectedEngine.value!=='auto' && !engines.value.some(e => e.name === selectedEngine.value && e.ready)) { createError.value = '所选下载引擎当前不可用，请选择其他引擎。'; createAdvanced.value = true; return }
+  if (selectedEngine.value!=='auto' && engineChoices.value.find(choice=>choice.name===selectedEngine.value)?.disabled) { createError.value = '所选引擎不支持当前链接或暂不可用，请选择其他引擎。'; createAdvanced.value = true; return }
   if(hasTorrent.value && url.value.trim()){createError.value='请分别提交链接和种子文件。';return}
   let torrentData = ''
   if(torrentFile.value){
@@ -482,7 +501,7 @@ async function addTask(duplicates: 'ask' | 'skip' | 'allow' = 'ask') {
     // Submit in input order so creation timestamps also preserve batch ordering.
     for (const link of links) {
       try {
-        await api('/api/tasks', { method: 'POST', body: JSON.stringify({ engine: selectedEngine.value, url: link, torrent:torrentData || undefined, torrent_path:torrentPath.value || undefined, directory: directory.value.trim(), headers, allow_duplicate: duplicates === 'allow' }) })
+        await api('/api/tasks', { method: 'POST', body: JSON.stringify({ engine: selectedEngine.value, fallback_enabled: fallbackEnabled.value, url: link, torrent:torrentData || undefined, torrent_path:torrentPath.value || undefined, directory: directory.value.trim(), headers, allow_duplicate: duplicates === 'allow' }) })
         created++
       } catch (e) {
         if (e instanceof Error && 'taskCreated' in e && e.taskCreated) { created++; startFailed++ }
@@ -708,7 +727,12 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
         <div class="create-advanced">
           <button type="button" class="advanced-toggle" :aria-expanded="createAdvanced" aria-controls="create-advanced-options" @click="createAdvanced=!createAdvanced"><span>高级设置</span><svg viewBox="0 0 24 24" :class="{expanded:createAdvanced}" aria-hidden="true"><path d="m8 10 4 4 4-4" /></svg></button>
           <div v-show="createAdvanced" id="create-advanced-options" class="advanced-options">
-            <label><span>下载引擎</span><select v-model="selectedEngine" :disabled="submitting" aria-label="下载引擎"><option value="auto">自动智能选择（推荐）</option><option v-for="choice in engineChoices" :key="choice.name" :value="choice.name" :disabled="!engines.some(e => e.name===choice.name && e.ready)">{{ choice.label }}{{ engines.some(e => e.name===choice.name && e.ready) ? '' : '（不可用）' }}</option></select><small>{{ selectedEngine==='auto' ? 'ED2K 使用 aMule；磁力和种子使用 qBittorrent；普通链接优先迅雷，其次 aria2、HTTP，并支持自动切换。' : '本次下载使用指定引擎，批量链接也使用此引擎。' }}</small></label>
+            <label><span>下载引擎</span><select v-model="selectedEngine" :disabled="submitting" aria-label="下载引擎"><option value="auto">自动智能选择（推荐）</option><option v-for="choice in engineChoices" :key="choice.name" :value="choice.name" :disabled="choice.disabled">{{ choice.label }}{{ choice.reason ? '（'+choice.reason+'）' : '（可选择）' }}</option></select><small>{{ selectedEngine==='auto' ? 'ED2K 使用 aMule；磁力和种子使用 qBittorrent；普通链接优先迅雷，其次 aria2、HTTP。' : '本次下载优先使用指定引擎；不支持当前链接的引擎已置灰。' }}</small></label>
+
+            <div v-if="!hasTorrent && sourceKinds.every(kind=>kind==='http')" class="fallback-option">
+              <label class="check-setting"><input v-model="fallbackEnabled" type="checkbox" :disabled="submitting || !!requestHeaders.trim()" /><span>失败后自动切换引擎</span></label>
+              <small>{{ requestHeaders.trim() ? '带自定义请求头的任务固定使用迅雷，避免切换时丢失请求头。' : fallbackEnabled ? '当前引擎失败后尝试其他可用引擎；每个引擎最多尝试一次，原文件保留。' : '固定使用首选引擎，失败后不自动切换。' }}</small>
+            </div>
 
         <template v-if="supportsHeaders">
           <label><span>自定义 HTTP 请求头（单文件任务）</span><textarea v-model="requestHeaders" rows="2" :disabled="submitting" placeholder="Referer: https://example.com/" /><small>每行一个 名称: 值。请求头不保存到应用数据库。</small></label>
@@ -753,4 +777,3 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
   <div v-if="notification" class="toast" role="status"><span>✓</span>{{ notification }}</div>
   </div>
 </template>
-

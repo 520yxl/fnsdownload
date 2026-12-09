@@ -88,3 +88,84 @@ func TestSubprocessOutputBoundedThroughIOCopy(t *testing.T) {
 	}
 }
 
+func TestAPIErrorReportsOperationWithoutLeakingBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(400)
+		w.Write([]byte(`{"error":{"code":"amuled_rejected","message":"private-token-must-not-appear"}}`))
+	}))
+	defer server.Close()
+	e := NewManaged(Config{})
+	e.endpoint = server.URL
+	err := e.request(context.Background(), "PATCH", "downloads/d6e4fe0ba5fd8a2f22fc9c0326481791", map[string]string{"action": "resume"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "继续任务") || !strings.Contains(err.Error(), "aMule 拒绝") || strings.Contains(err.Error(), "private-token") || strings.Contains(err.Error(), "网络设置") {
+		t.Fatal(err)
+	}
+}
+
+func TestCompletionTransitionRecoversFromDetailOrAction400(t *testing.T) {
+	const h = "d6e4fe0ba5fd8a2f22fc9c0326481791"
+	for _, action := range []string{"get", "pause", "resume"} {
+		t.Run(action, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/downloads" {
+					if r.URL.Query().Get("status") != "completed" {
+						t.Error("not a completed-only query")
+					}
+					w.Write([]byte(`{"downloads":[{"hash":"` + h + `","status":"completed","completed_bytes":1024}]}`))
+					return
+				}
+				w.WriteHeader(400)
+				w.Write([]byte(`{"error":{"code":"amuled_rejected"}}`))
+			}))
+			defer server.Close()
+			e := NewManaged(Config{})
+			e.endpoint = server.URL
+			e.process = &managedProcess{done: make(chan struct{})}
+			e.tasks["id"] = engine.Task{ID: "id", Source: "ed2k://|file|sample.iso|1024|" + h + "|/", Status: engine.StatusPaused, TotalBytes: 1024, CompletedBytes: 1024}
+			var task engine.Task
+			var err error
+			if action == "get" {
+				task, err = e.Get(context.Background(), "id")
+			} else {
+				err = e.action(context.Background(), "id", action)
+				task = e.tasks["id"]
+			}
+			if err != nil || task.Status != engine.StatusCompleted || task.Error != "" || task.SpeedBytes != 0 {
+				t.Fatal(task, err)
+			}
+		})
+	}
+}
+func TestFullByteCountDoesNotProveED2KCompletion(t *testing.T) {
+	for _, stage := range []string{"completing", "error"} {
+		t.Run(stage, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/downloads" {
+					w.Write([]byte(`{"downloads":[]}`))
+					return
+				}
+				if stage == "error" {
+					w.WriteHeader(400)
+					w.Write([]byte(`{"error":{"code":"bad_request"}}`))
+					return
+				}
+				w.Write([]byte(`{"status":"completing","completed_bytes":1024}`))
+			}))
+			defer server.Close()
+			e := NewManaged(Config{})
+			e.endpoint = server.URL
+			e.process = &managedProcess{done: make(chan struct{})}
+			e.tasks["id"] = engine.Task{ID: "id", Source: "ed2k://|file|sample.iso|1024|" + strings.Repeat("a", 32) + "|/", Status: engine.StatusPaused, TotalBytes: 1024, CompletedBytes: 1024}
+			task, err := e.Get(context.Background(), "id")
+			if task.Status == engine.StatusCompleted {
+				t.Fatal("unconfirmed file marked complete")
+			}
+			if stage == "completing" && (err != nil || task.Status != engine.StatusRunning) {
+				t.Fatal("completion stage stayed paused", task, err)
+			}
+			if stage == "error" && err == nil {
+				t.Fatal("real error hidden")
+			}
+		})
+	}
+}

@@ -46,3 +46,4 @@
 
 .brand-icon{flex-shrink:0;object-fit:contain;background:transparent;border-radius:10px}.brand strong{letter-spacing:1px}.brand strong span{letter-spacing:2px}
 
+.fallback-option{grid-column:1/-1}.fallback-option small{display:block;color:var(--muted);font-size:11px;line-height:1.7;margin-top:8px}.fallback-option .check-setting input{width:16px;height:16px;flex-shrink:0;accent-color:var(--accent)}

@@ -20,6 +20,13 @@ import (
 	"github.com/520yxl/fnsdownload/internal/engine"
 )
 
+type apiError struct {
+	status  int
+	message string
+}
+
+func (e *apiError) Error() string { return e.message }
+
 type Config struct{ Binary, StateDir, DownloadDir string }
 type Options struct {
 	DownloadKB  int `json:"download_kb"`
@@ -108,7 +115,39 @@ func (e *Engine) request(c context.Context, method, path string, body, out any) 
 			return engine.ErrNotFound
 		}
 		if res.StatusCode/100 != 2 {
-			return fmt.Errorf("ED2K 接口 %s 失败（HTTP %d），请检查 ED2K 网络设置", path, res.StatusCode)
+			var detail struct {
+				Error struct {
+					Code string `json:"code"`
+				} `json:"error"`
+			}
+			_ = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&detail)
+			reason := "本地引擎接口请求失败"
+			switch detail.Error.Code {
+			case "bad_request":
+				reason = "接口参数不被当前 ED2K 引擎接受"
+			case "amuled_rejected":
+				reason = "aMule 拒绝执行操作，请刷新任务状态后重试"
+			case "ec_unavailable":
+				reason = "aMule 控制连接不可用，请重启应用后重试"
+			case "forbidden":
+				reason = "ED2K 内部接口授权不足"
+			case "not_found":
+				return engine.ErrNotFound
+			}
+			operation := method
+			if method == "PATCH" {
+				if command, ok := body.(map[string]string); ok {
+					switch command["action"] {
+					case "resume":
+						operation = "继续任务"
+					case "pause":
+						operation = "暂停任务"
+					case "stop":
+						operation = "停止任务"
+					}
+				}
+			}
+			return &apiError{status: res.StatusCode, message: fmt.Sprintf("ED2K %s %s 失败（HTTP %d）：%s", operation, path, res.StatusCode, reason)}
 		}
 		if out != nil {
 			return json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(out)
@@ -364,6 +403,17 @@ func (e *Engine) action(c context.Context, id, action string) error {
 		return err
 	}
 	if err := e.request(c, "PATCH", "downloads/"+hash(t), map[string]string{"action": action}, nil); err != nil {
+		if completionRace(err) {
+			if _, ok := e.completedDownload(c, hash(t)); ok {
+				t.Status = engine.StatusCompleted
+				t.CompletedBytes = t.TotalBytes
+				t.SpeedBytes = 0
+				t.Error = ""
+				t.UpdatedAt = time.Now().UTC()
+				e.tasks[id] = t
+				return nil
+			}
+		}
 		return err
 	}
 	if action == "resume" {
@@ -389,6 +439,7 @@ func (e *Engine) Resume(c context.Context, id string) error { return e.Start(c, 
 func (e *Engine) Pause(c context.Context, id string) error  { return e.action(c, id, "pause") }
 
 type download struct {
+	Hash      string `json:"hash"`
 	Category  int    `json:"category_index"`
 	Status    string `json:"status"`
 	Name      string `json:"name"`
@@ -397,6 +448,34 @@ type download struct {
 	Speed     int64  `json:"speed_bytes_per_second"`
 	ECID      int64  `json:"ecid"`
 	Directory string `json:"directory"`
+}
+
+// Completion can race an operation on the active-download resource. Confirm
+// the exact hash in aMule's completed list; byte counts alone are not proof.
+func (e *Engine) completedDownload(c context.Context, hash string) (download, bool) {
+	ctx, cancel := context.WithTimeout(c, 2*time.Second)
+	defer cancel()
+	for offset := 0; offset < 10000; offset += 100 {
+		var page struct {
+			Downloads []download `json:"downloads"`
+		}
+		if err := e.request(ctx, "GET", fmt.Sprintf("downloads?status=completed&limit=100&offset=%d", offset), nil, &page); err != nil {
+			return download{}, false
+		}
+		for _, d := range page.Downloads {
+			if strings.EqualFold(d.Hash, hash) && d.Status == "completed" {
+				return d, true
+			}
+		}
+		if len(page.Downloads) < 100 {
+			break
+		}
+	}
+	return download{}, false
+}
+func completionRace(err error) bool {
+	var detail *apiError
+	return errors.Is(err, engine.ErrNotFound) || (errors.As(err, &detail) && detail.status == 400)
 }
 
 func (e *Engine) Get(c context.Context, id string) (engine.Task, error) {
@@ -411,6 +490,12 @@ func (e *Engine) Get(c context.Context, id string) (engine.Task, error) {
 	}
 	var d download
 	err := e.request(c, "GET", "downloads/"+hash(t), nil, &d)
+	if completionRace(err) {
+		if completed, ok := e.completedDownload(c, hash(t)); ok {
+			d = completed
+			err = nil
+		}
+	}
 	if err != nil {
 		if errors.Is(err, engine.ErrNotFound) && time.Since(t.CreatedAt) < 15*time.Second {
 			return t, nil
@@ -428,9 +513,7 @@ func (e *Engine) Get(c context.Context, id string) (engine.Task, error) {
 	case "paused", "stopped":
 		t.Status = engine.StatusPaused
 	case "downloading", "waiting", "hashing", "allocating", "completing":
-		if t.Status != engine.StatusPaused {
-			t.Status = engine.StatusRunning
-		}
+		t.Status = engine.StatusRunning
 	case "erroneous", "insufficient_disk", "unknown":
 		t.Status = engine.StatusFailed
 		t.Error = "ED2K 引擎状态：" + d.Status
@@ -527,4 +610,3 @@ func (e *Engine) Close() error {
 	}
 	return e.stopProcess()
 }
-
