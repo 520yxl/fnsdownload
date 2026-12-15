@@ -20,3 +20,10 @@ if [[ "$(id -u)" -eq 0 ]]; then
 fi
 chmod 700 "$TRIM_PKGVAR/data" "$TRIM_PKGVAR/logs"
 chmod 750 "$TRIM_PKGVAR/data/downloads"
+
+# Bundled product credential is readable only by the package service account.
+if [[ -f "$TRIM_APPDEST/config/thunder-auth.secret" ]]; then
+  if [[ "$(id -u)" -eq 0 ]]; then chown "$TRIM_USERNAME:$TRIM_GROUPNAME" "$TRIM_APPDEST/config/thunder-auth.secret"; fi
+  chmod 600 "$TRIM_APPDEST/config/thunder-auth.secret"
+fi
+

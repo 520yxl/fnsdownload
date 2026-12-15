@@ -22,16 +22,16 @@ func TestGatewayPrefixServesFrontendAndAPI(t *testing.T) {
 		DatabasePath: filepath.Join(root, "data", "tasks.db"),
 		DownloadDir: filepath.Join(root, "downloads"),
 		UIPath: ui,
-		GatewayPrefix: "/app/fnsdownload",
+		GatewayPrefix: "/app/com-download-moxyis",
 	}
 	h, err := NewHandler(cfg)
 	if err != nil { t.Fatal(err) }
 	defer h.Close()
 
 	cases := []struct{ path, want string; status int }{
-		{"/app/fnsdownload/", "moxyi gateway ui", http.StatusOK},
-		{"/app/fnsdownload/assets/app.js", "moxyiGateway", http.StatusOK},
-		{"/app/fnsdownload/api/health", "\"service\":\"fnsdownload\"", http.StatusOK},
+		{"/app/com-download-moxyis/", "moxyi gateway ui", http.StatusOK},
+		{"/app/com-download-moxyis/assets/app.js", "moxyiGateway", http.StatusOK},
+		{"/app/com-download-moxyis/api/health", "\"service\":\"fnsdownload\"", http.StatusOK},
 	}
 	for _, tc := range cases {
 		t.Run(tc.path, func(t *testing.T) {
@@ -52,7 +52,7 @@ func TestGatewayPrefixRejectsRequestsOutsidePrefix(t *testing.T) {
 		DatabasePath: filepath.Join(root, "data", "tasks.db"),
 		DownloadDir: filepath.Join(root, "downloads"),
 		UIPath: filepath.Join(root, "www"),
-		GatewayPrefix: "/app/fnsdownload",
+		GatewayPrefix: "/app/com-download-moxyis",
 	}
 	h, err := NewHandler(cfg)
 	if err != nil { t.Fatal(err) }
@@ -63,3 +63,4 @@ func TestGatewayPrefixRejectsRequestsOutsidePrefix(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound { t.Fatalf("outside-prefix request status=%d, want 404", rec.Code) }
 }
+

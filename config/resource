@@ -1,7 +1,14 @@
 {
   "data-share": {
     "shares": [
-      { "name": "fnsdownload/downloads" }
+      {
+        "name": "com.download.moxyis/downloads"
+      }
     ]
-  }
+  },
+  "api-scope": [
+    "trim.file.userAccess",
+    "trim.file.userAcl"
+  ]
 }
+
