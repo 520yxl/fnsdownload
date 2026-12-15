@@ -23,6 +23,7 @@ import (
 )
 
 type Handler struct {
+	moving        map[string]bool
 	amuleEngine   *amuleengine.Engine
 	progressWatch map[string]progressWatch
 	spaceProbe    func(string) (volumeSpace, error)
@@ -121,6 +122,9 @@ func (h *Handler) restoreTasks() error {
 		return err
 	}
 	for _, task := range tasks {
+		if task.RelocatedFile {
+			continue
+		}
 		if h.retryBlocked == nil {
 			h.retryBlocked = make(map[string]bool)
 		}
@@ -222,6 +226,7 @@ func (h *Handler) Close() error {
 
 func (h *Handler) routes() {
 	h.settingsRoutes()
+	h.moveRoutes()
 	h.aria2Routes()
 	h.amuleRoutes()
 	h.qbRoutes()
@@ -284,7 +289,7 @@ func (h *Handler) listTasks(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, task := range items {
 			saved, known := bindings[name+"/"+task.ID]
-			if !known {
+			if !known || saved.RelocatedFile {
 				continue
 			}
 			task = bindTask(task, saved)
@@ -499,6 +504,10 @@ func (h *Handler) taskAction(w http.ResponseWriter, r *http.Request) {
 	saved, getErr := h.store.Get(r.Context(), id)
 	if getErr != nil {
 		writeError(w, 404, "task not found")
+		return
+	}
+	if h.moving[id] {
+		writeError(w, 409, "文件正在移动，请稍后操作")
 		return
 	}
 	selected, ok := h.engineFor(saved)

@@ -23,6 +23,8 @@ const (
 )
 
 type Task struct {
+	RelocatedFile    bool     `json:"relocated_file,omitempty"`
+	RelocatedSHA256  string   `json:"relocated_sha256,omitempty"`
 	RetiredNativeIDs []string `json:"retired_native_ids,omitempty"`
 	NativeID         string   `json:"native_id,omitempty"`
 	AutoEngine       bool     `json:"auto_engine,omitempty"`

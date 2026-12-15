@@ -67,6 +67,9 @@ func (b *boundEngine) Delete(ctx context.Context, id string, files bool) error {
 	return b.Engine.Delete(ctx, nativeTaskID(b.saved), files)
 }
 func (h *Handler) engineFor(task engine.Task) (engine.Engine, bool) {
+	if task.RelocatedFile {
+		return &relocatedEngine{task: task}, true
+	}
 	e, ok := h.engines.Get(task.Engine)
 	if !ok {
 		return nil, false

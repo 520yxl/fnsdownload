@@ -47,3 +47,5 @@
 .brand-icon{flex-shrink:0;object-fit:contain;background:transparent;border-radius:10px}.brand strong{letter-spacing:1px}.brand strong span{letter-spacing:2px}
 
 .fallback-option{grid-column:1/-1}.fallback-option small{display:block;color:var(--muted);font-size:11px;line-height:1.7;margin-top:8px}.fallback-option .check-setting input{width:16px;height:16px;flex-shrink:0;accent-color:var(--accent)}
+
+.move-modal .modal-header p{line-height:1.8}.move-target{overflow-wrap:anywhere;font-size:12px;color:var(--secondary)}.move-candidate{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--border-soft);font-size:12px}.move-candidate input{accent-color:var(--accent);margin-top:2px}.move-candidate span{min-width:0}.move-candidate strong,.move-candidate small{display:block;overflow-wrap:anywhere}.move-candidate small{color:var(--muted);margin-top:6px}.move-result{font-size:12px;line-height:1.8;overflow-wrap:anywhere}

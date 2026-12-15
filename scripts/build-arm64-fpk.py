@@ -56,7 +56,7 @@ for name in required:
  p=work/'app'/name;p.chmod(0o755)
 assert not list((work/'app').rglob('libdk.so')) and not list((work/'app').rglob('thunder-auth.secret'))
 subprocess.run(['fnpack','build','--nosign'],cwd=work,check=True)
-package=next(work.glob('*.fpk'));out=dist/'com.download.moxyis-1.0.10-arm64.fpk';shutil.copy2(package,out)
+package=next(work.glob('*.fpk'));out=dist/'com.download.moxyis-1.0.11-arm64.fpk';shutil.copy2(package,out)
 with tarfile.open(out,'r:gz') as t:
  assert 'platform' in t.extractfile('manifest').read().decode()
  payload=t.extractfile('app.tgz').read()
@@ -66,5 +66,5 @@ with tarfile.open(fileobj=io.BytesIO(payload),mode='r:gz') as t:
  for n in required:assert t.getmember(n).mode&0o111==0o111
  assert not any(m.name.endswith(('libdk.so','thunder-auth.secret')) for m in t)
 (dist/'SHA256SUMS.txt').write_text(hashlib.sha256(out.read_bytes()).hexdigest()+'  '+out.name+'\n')
-(dist/'build-info.txt').write_text('VERSION=1.0.10\nARCH=arm64\nXUNLEI=excluded\nPHYSICAL_NAS_VALIDATION=pending\nGLIBC_MIN='+minimum+'\nGO_TEST=passed\nGO_VET=passed\nNATIVE_ENGINE_ISOLATION_TESTS=passed\n')
+(dist/'build-info.txt').write_text('VERSION=1.0.11\nARCH=arm64\nXUNLEI=excluded\nPHYSICAL_NAS_VALIDATION=pending\nGLIBC_MIN='+minimum+'\nGO_TEST=passed\nGO_VET=passed\nNATIVE_ENGINE_ISOLATION_TESTS=passed\n')
 print('ARM64 test package complete; physical NAS validation pending; glibc >=',minimum)

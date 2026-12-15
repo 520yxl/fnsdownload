@@ -300,15 +300,55 @@ async function openSettings() {
  try{amuleOptions.value=(await api('/api/amule/settings')).options;amuleSettingsLoaded.value=true}catch(e){amuleSettingsError.value=e instanceof Error?e.message:'无法加载 ED2K 设置'}
  try {qbOptions.value=(await api('/api/qbittorrent/settings')).options;qbSettingsLoaded.value=true} catch(e){qbSettingsError.value=e instanceof Error?e.message:'无法加载 qBittorrent 设置'}
 }
+type MoveCandidate = {id:string;name:string;directory:string;reason:string}
+const moveDialog=ref<HTMLDialogElement|null>(null)
+const moveCandidates=ref<MoveCandidate[]>([])
+const moveSelection=ref<string[]>([])
+const moveTarget=ref('')
+const movingFiles=ref(false)
+const moveProgress=ref('')
+const moveResults=ref<string[]>([])
+async function offerCompletedMove(target:string) {
+ try {
+  await refresh(true)
+  const candidates:MoveCandidate[]=await api('/api/tasks/move-candidates')
+  moveCandidates.value=candidates.filter(t=>t.directory!==target)
+  if(!moveCandidates.value.length){notify('当前没有需要移动的已完成任务');return}
+  moveTarget.value=target
+  moveSelection.value=moveCandidates.value.filter(t=>!t.reason).map(t=>t.id)
+  moveResults.value=[];moveProgress.value=''
+  moveDialog.value?.showModal()
+ }catch(e){notify('默认目录已保存；无法读取可移动任务，请稍后重试')}
+}
+async function moveCompletedFiles() {
+ if(movingFiles.value||!moveSelection.value.length)return
+ movingFiles.value=true;moveResults.value=[]
+ const ids=[...moveSelection.value];let success=0
+ try {
+  for(let i=0;i<ids.length;i++) {
+   const task=moveCandidates.value.find(t=>t.id===ids[i])!
+   moveProgress.value=`正在移动 ${i+1} / ${ids.length}：${task.name}`
+   try {
+    const result=await api(`/api/tasks/${encodeURIComponent(task.id)}/move`,{method:'POST',body:JSON.stringify({directory:moveTarget.value})})
+    success++;task.reason='已移动';moveSelection.value=moveSelection.value.filter(id=>id!==task.id)
+    moveResults.value.push(`${task.name}：${result.engine_note || '已移动'}`)
+   }catch(e){moveResults.value.push(`${task.name}：${e instanceof Error?e.message:'移动失败，原文件保留'}`)}
+  }
+  moveProgress.value=`已处理 ${ids.length} 项，成功 ${success} 项`
+  await refresh(true)
+ }finally{movingFiles.value=false}
+}
 async function saveSettings() {
   if (savingSettings.value) return
   savingSettings.value = true
   settingsError.value = ''
   let generalSaved = false
+  let movedDefault: string | null = null
   try {
     const patch: {interval:number;max_concurrent:number;auto_retry:number;disk_reserve_mb:number;directory?:string} = {interval:settingsDraft.value.interval,max_concurrent:settingsDraft.value.max_concurrent,auto_retry:settingsDraft.value.auto_retry,disk_reserve_mb:settingsDraft.value.disk_reserve_mb}
     if (settingsDraft.value.directory !== preferences.value.directory) patch.directory = settingsDraft.value.directory
     const result = await api('/api/settings',{method:'PATCH',body:JSON.stringify(patch)})
+    if(patch.directory!==undefined && result.directory!==preferences.value.directory) movedDefault=result.directory
     preferences.value = {directory:result.directory,interval:result.interval,max_concurrent:result.max_concurrent,auto_retry:result.auto_retry || 0,disk_reserve_mb:result.disk_reserve_mb ?? 512}
     themeMode.value = result.theme
     settingsDraft.value = {...preferences.value}
@@ -329,7 +369,7 @@ async function saveSettings() {
     if(failures.length){settingsError.value='通用设置及其他引擎设置已保存；以下引擎保存失败：'+failures.join('；');return}
     notify('下载器设置已保存')
   } catch (e) { settingsError.value = (generalSaved ? '默认目录和通用设置已保存；引擎设置保存失败：' : '') + (e instanceof Error ? e.message : '无法保存设置') }
-  finally { savingSettings.value = false }
+  finally { savingSettings.value = false; if(generalSaved && movedDefault!==null) await offerCompletedMove(movedDefault) }
 }
 async function recoverSDKTasks() {
   if (recovering.value) return
@@ -635,7 +675,7 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
       <div class="panel settings-panel">
     <form @submit.prevent="saveSettings" :aria-busy="savingSettings">
       <div class="settings-body create-form">
-        <div class="directory-field"><span>默认保存目录</span><div class="directory-controls"><input aria-label="默认保存目录" :value="settingsDraft.directory || '应用默认下载目录'" readonly /><button type="button" class="secondary-button" @click="chooseDirectory(true)" :disabled="pickingDirectory">选择目录</button><button v-if="settingsDraft.directory" type="button" class="secondary-button" @click="settingsDraft.directory=''">重置</button></div><p v-if="directoryError" class="error-banner" role="alert">{{ directoryError }}</p></div>
+        <div class="directory-field"><span>默认保存目录</span><div class="directory-controls"><input aria-label="默认保存目录" :value="settingsDraft.directory || '应用默认下载目录'" readonly /><button type="button" class="secondary-button" @click="chooseDirectory(true)" :disabled="pickingDirectory">选择目录</button><button v-if="settingsDraft.directory" type="button" class="secondary-button" @click="settingsDraft.directory=''">重置</button></div><small class="move-settings-hint">修改默认目录仅影响新任务。</small><button type="button" class="secondary-button" :disabled="savingSettings || movingFiles" @click="offerCompletedMove(preferences.directory)">移动已有已完成任务</button><p v-if="directoryError" class="error-banner" role="alert">{{ directoryError }}</p></div>
         <label><span>最大同时下载数（所有引擎合计）</span><input v-model.number="settingsDraft.max_concurrent" type="number" min="1" max="100" required /><small>超过上限的任务按添加顺序等待；降低上限不会中断当前下载。应用重启后未完成任务保持暂停。</small></label>
         <label><span>下载进度同步间隔</span><select v-model.number="settingsDraft.interval"><option :value="2500">2.5 秒</option><option :value="5000">5 秒</option><option :value="10000">10 秒</option></select><small>仅有下载中、等待中或等待自动重试的任务时同步，页面隐藏时暂停。</small></label>
         <label class="disk-reserve-setting"><span>磁盘保留空间（MB）</span><input v-model.number="settingsDraft.disk_reserve_mb" type="number" min="64" max="102400" required /><small>启动前预估同卷任务所需空间，大小未知时先检查保留空间。下载中低于此值会暂停本应用任务，需释放空间后手动继续；排队任务在空间恢复后自动补位。</small></label>
@@ -717,6 +757,17 @@ onUnmounted(() => { disposed = true; window.clearTimeout(timer); document.remove
     </section>
     <footer> 方舟下载器 <span>·</span> fnOS 原生应用 <span>·</span> 多引擎下载管理</footer>
   </main>
+  <dialog ref="moveDialog" class="modal move-modal" aria-labelledby="move-title" @cancel="cancelWhileBusy($event,movingFiles)">
+    <div class="modal-header"><div><h2 id="move-title">是否移动已有的已完成任务？</h2><p>新任务会使用当前默认目录。已有文件仅在你确认后移动。</p></div><button type="button" class="close-button" :disabled="movingFiles" @click="moveDialog?.close()" aria-label="关闭">×</button></div>
+    <div class="modal-body">
+      <p class="move-target">目标目录：{{ moveTarget || '应用默认下载目录' }}</p>
+      <p class="hint">仅移动已完成的单文件任务，每项保留独立目录。复制并校验成功后才清理原文件，不覆盖同名文件。多文件任务暂不支持。</p>
+      <label v-for="task in moveCandidates" :key="task.id" class="move-candidate"><input v-model="moveSelection" type="checkbox" :value="task.id" :disabled="movingFiles || !!task.reason" /><span><strong>{{task.name}}</strong><small>{{task.reason || task.directory}}</small></span></label>
+      <p v-if="moveProgress" role="status" aria-live="polite">{{moveProgress}}</p>
+      <p v-for="(result,index) in moveResults" :key="index" class="move-result">{{result}}</p>
+    </div>
+    <div class="modal-footer"><button type="button" class="secondary-button" :disabled="movingFiles" @click="moveDialog?.close()">{{moveResults.length?'关闭':'暂不移动'}}</button><button type="button" class="primary-button" :disabled="movingFiles || !moveSelection.length" @click="moveCompletedFiles">{{movingFiles?'正在移动…':`移动选中的 ${moveSelection.length} 项`}}</button></div>
+  </dialog>
   <dialog ref="createDialog" class="modal create-modal" aria-labelledby="create-title" @cancel="cancelWhileBusy($event, submitting)">
     <div class="modal-header"><div><span class="modal-eyebrow">NEW DOWNLOAD</span><h2 id="create-title">新建下载</h2><p>添加链接，其余交给下载器。</p></div><button class="close-button" @click="createDialog?.close()" :disabled="submitting" aria-label="关闭新建下载">×</button></div>
     <form @submit.prevent="addTask()" :aria-busy="submitting">
